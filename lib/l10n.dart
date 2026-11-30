@@ -259,8 +259,8 @@ const Map<String, String> _kEn = {
       'Sync now',
   'نسخ سكربت إعداد قاعدة البيانات':
       'Copy database setup script',
-  'ملاحظة: البلاغ اللي اتبعت للسيرفر مبيتمسحش (سجل رسمي)، بس بيتقفل من "تحديث الحالة". رقم البلاغ بيتحدد من السيرفر.':
-      'Note: a report sent to the server is not deleted (official record), but it can be closed from "Update status". The report number is assigned by the server.',
+  'ملاحظة: البلاغ اللي اتبعت للسيرفر الأدمن بس هو اللي يحذفه، وغير كده بيتقفل من "تحديث الحالة". رقم البلاغ بيتحدد من السيرفر.':
+      'Note: a report sent to the server can only be deleted by an admin; otherwise close it from "Update status". The report number is assigned by the server.',
   'عن التطبيق':
       'About',
   'الإصدار 2.0.0':
@@ -327,8 +327,6 @@ const Map<String, String> _kEn = {
       'Due date for correction',
   'تسجيل البلاغ':
       'Submit report',
-  'حذف البلاغ؟':
-      'Delete report?',
   'البلاغ هيتمسح نهائي من الموبايل.':
       'The report will be permanently deleted from this phone.',
   'حذف':
@@ -369,6 +367,14 @@ const Map<String, String> _kEn = {
       'Add after-correction photo',
   'حفظ':
       'Save',
+  'بجهّز ملف Excel...':
+      'Preparing Excel file...',
+  'حذف البلاغ؟':
+      'Delete report?',
+  'هتحذف البلاغ نهائي من السيرفر ومن كل الأجهزة.':
+      'The report will be permanently deleted from the server and all devices.',
+  'مفيش صلاحية لحذف البلاغ من السيرفر. شغّل سكربت الحذف في Supabase':
+      'No permission to delete this report from the server. Run the delete script in Supabase',
   'مفيش بلاغات للتصدير':
       'No reports to export',
   'جاري تجهيز ملف PDF...':
