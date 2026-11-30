@@ -83,22 +83,16 @@ Future<File> buildXlsx(List<Report> list) async {
     'pictures',
     'status',
     'severity',
-    'impacts',
-    'reported by',
-    'corrective action',
     'due date',
     'closed date',
     'pictures after closing',
-    'latitude',
-    'longitude',
-    'map link',
   ];
   const widths = [
     5.1, 21.66, 21.66, 22.73, 19.23, 20.85, 25.83, 24.48, //
-    14.0, 22.0, 20.0, 28.0, 16.0, 16.0, 25.83, 14.0, 14.0, 34.0,
+    14.0, 16.0, 16.0, 25.83,
   ];
   const picBefore = 6;
-  const picAfter = 14;
+  const picAfter = 11;
   final sorted = [...list]..sort((a, b) => a.no.compareTo(b.no));
 
   final media = <_XImg>[];
@@ -136,19 +130,13 @@ Future<File> buildXlsx(List<Report> list) async {
     cells.write(_xStr(6, rn, '', 2));
     cells.write(_xStr(7, rn, r.status, 2));
     cells.write(_xStr(8, rn, r.severity, 2));
-    cells.write(_xStr(9, rn, r.impacts.join(' / '), 2));
-    cells.write(_xStr(10, rn, r.reporter, 2));
-    cells.write(_xStr(11, rn, r.correctiveAction, 2));
     cells.write(r.dueDate == null
-        ? _xStr(12, rn, '', 2)
-        : _xNum(12, rn, _xSerial(r.dueDate!), 3));
+        ? _xStr(9, rn, '', 2)
+        : _xNum(9, rn, _xSerial(r.dueDate!), 3));
     cells.write(r.closedAt == null
-        ? _xStr(13, rn, '', 2)
-        : _xNum(13, rn, _xSerial(r.closedAt!), 3));
-    cells.write(_xStr(14, rn, '', 2));
-    cells.write(_xStr(15, rn, r.lat?.toStringAsFixed(6) ?? '', 2));
-    cells.write(_xStr(16, rn, r.lng?.toStringAsFixed(6) ?? '', 2));
-    cells.write(_xStr(17, rn, r.hasLocation ? mapsLink(r) : '', 2));
+        ? _xStr(10, rn, '', 2)
+        : _xNum(10, rn, _xSerial(r.closedAt!), 3));
+    cells.write(_xStr(11, rn, '', 2));
     rows.write('<row r="$rn" ht="150" customHeight="1">$cells</row>');
   }
 
