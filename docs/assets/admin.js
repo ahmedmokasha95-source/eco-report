@@ -126,11 +126,67 @@ function renderTable(list){
   const head=h('thead',{},h('tr',{},h('th'),...['id','date','factory','location','type','severity','status'].map(k=>h('th',{},t(k)))));
   return h('div',{class:'card tablewrap'},h('table',{},head,tb)); }
 
-function exportCsv(list){
-  const cols=['factory_no','created_at','factory','location','type','responsibility','severity','status','description','impacts','reporter','corrective_action','due_date','closed_at','lat','lng','image_url','closed_image_url'];
-  const esc=v=>'"'+String(v==null?'':v).replace(/"/g,'""')+'"';
-  const rows=[cols.join(',')].concat(list.map(r=>cols.map(c=>esc(c==='factory'?fname(r.factory_id):c==='impacts'?(r.impacts||[]).join('; '):r[c])).join(',')));
-  const a=h('a',{href:URL.createObjectURL(new Blob(['\ufeff'+rows.join('\n')],{type:'text/csv;charset=utf-8'})),download:'reports.csv'}); document.body.append(a); a.click(); a.remove(); }
+// ---------- Excel export (same form as the app's export) ----------
+function loadExcelJS(){ return window.ExcelJS ? Promise.resolve() : new Promise((res,rej)=>{
+  const s=document.createElement('script'); s.src='https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js'; s.onload=res; s.onerror=()=>rej(new Error('exceljs')); document.head.append(s); }); }
+async function shrinkImg(url){
+  try{
+    const r=await fetch(url); if(!r.ok) return null; const blob=await r.blob();
+    const bmp=await createImageBitmap(blob); const k=Math.min(1,480/bmp.width);
+    const c=document.createElement('canvas'); c.width=Math.round(bmp.width*k); c.height=Math.round(bmp.height*k);
+    c.getContext('2d').drawImage(bmp,0,0,c.width,c.height);
+    const out=await new Promise(res=>c.toBlob(res,'image/jpeg',0.82));
+    return {buf:await out.arrayBuffer(),w:c.width,h:c.height};
+  }catch(_){ return null; } }
+const utcDay = d => { if(!d) return null; const x=new Date(d); return new Date(Date.UTC(x.getFullYear(),x.getMonth(),x.getDate())); };
+async function exportXlsx(list,btn){
+  if(!list.length) return;
+  const old=btn.textContent; btn.disabled=true; btn.textContent='...';
+  try{
+    await loadExcelJS();
+    const multi=new Set(list.map(r=>r.factory_id)).size>1;
+    const rows=[...list].sort((a,b)=>(fname(a.factory_id)||'').localeCompare(fname(b.factory_id)||'')||(a.factory_no||0)-(b.factory_no||0));
+    const wb=new ExcelJS.Workbook(); const ws=wb.addWorksheet('Sheet1',{views:[{state:'frozen',ySplit:1,zoomScale:90}]});
+    const heads=['no.','date','location','description','type','responsibility','pictures','status','severity','due date','closed date','pictures after closing'];
+    const widths=[5.1,21.66,21.66,22.73,19.23,20.85,25.83,24.48,14,16,16,25.83];
+    if(multi){ heads.push('factory'); widths.push(20); }
+    ws.columns=heads.map((h,i)=>({header:h,key:'c'+i,width:widths[i]}));
+    const hr=ws.getRow(1); hr.height=18.75;
+    hr.eachCell(c=>{ c.font={size:14,color:{argb:'FFFFFFFF'},name:'Calibri'}; c.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF548235'}}; c.alignment={horizontal:'center',vertical:'middle'}; });
+    const mid={horizontal:'center',vertical:'middle',wrapText:true};
+    const jobs=[];
+    rows.forEach((r,i)=>{
+      const rn=i+2;
+      const vals=[r.factory_no||'',utcDay(r.created_at),(r.location||'').trim(),(r.description||'').trim(),(r.type||'').trim(),(r.responsibility||'').trim(),'',r.status||'',r.severity||'',utcDay(r.due_date),utcDay(r.closed_at),''];
+      if(multi) vals.push(fname(r.factory_id));
+      const row=ws.addRow(vals); row.height=150;
+      row.eachCell({includeEmpty:true},(c,ci)=>{ c.alignment=mid; if(ci===2||ci===10||ci===11) c.numFmt='m/d/yyyy'; });
+      if(r.image_url) jobs.push({rn,col:6,url:r.image_url});
+      if(r.closed_image_url) jobs.push({rn,col:11,url:r.closed_image_url});
+    });
+    for(let i=0;i<jobs.length;i+=6){
+      await Promise.all(jobs.slice(i,i+6).map(async j=>{
+        const im=await shrinkImg(j.url); if(!im) return;
+        const sc=Math.min(175/im.w,186/im.h), w=im.w*sc, hgt=im.h*sc;
+        const id=wb.addImage({buffer:im.buf,extension:'jpeg'});
+        ws.addImage(id,{tl:{col:j.col+Math.max(0,(175-w)/2/186),row:j.rn-1+3/200},ext:{width:w,height:hgt},editAs:'oneCell'});
+      })); }
+    const rng='H2:H'+(rows.length+1);
+    const cf=(text,bg,fg)=>({type:'containsText',operator:'containsText',text,style:{font:{color:{argb:fg}},fill:{type:'pattern',pattern:'solid',bgColor:{argb:bg}}}});
+    ws.addConditionalFormatting({ref:rng,rules:[cf('Closed','FFC6EFCE','FF006100'),cf('Open','FFFFC7CE','FF9C0006'),cf('In progress','FFFFEB9C','FF9C5700')]});
+    // summary sheet: responsibility x status
+    const s2=wb.addWorksheet('Summary'); s2.columns=[{width:28},{width:16},{width:16},{width:16},{width:16}];
+    const hd=s2.addRow(['responsibility','Closed','Open','In progress','Grand Total']);
+    hd.eachCell(c=>{ c.font={size:14,color:{argb:'FFFFFFFF'}}; c.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF548235'}}; c.alignment={horizontal:'center',vertical:'middle'}; });
+    const m={}; for(const r of rows){ const k=(r.responsibility||'').trim()||'-'; (m[k]=m[k]||{})[r.status]=((m[k]||{})[r.status]||0)+1; }
+    const tot=[0,0,0]; for(const [k,v] of Object.entries(m)){ const a=[v.Closed||0,v.Open||0,v['In progress']||0]; a.forEach((n,i)=>tot[i]+=n); s2.addRow([k,...a.map(n=>n||''),a[0]+a[1]+a[2]]); }
+    s2.addRow(['Grand Total',...tot,tot[0]+tot[1]+tot[2]]);
+    s2.eachRow(r=>r.eachCell(c=>{ if(!c.fill) c.alignment={horizontal:'center',vertical:'middle'}; }));
+    const buf=await wb.xlsx.writeBuffer();
+    const a=h('a',{href:URL.createObjectURL(new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})),download:'environmental_violations.xlsx'}); document.body.append(a); a.click(); a.remove();
+  }catch(e){ console.error(e); alert(t('sendFail')); }
+  finally{ btn.disabled=false; btn.textContent=old; }
+}
 
 function render(){
   const list=filtered(); root.innerHTML='';
@@ -140,7 +196,7 @@ function render(){
     h('button',{class:'btn '+(S.tab==='list'?'':'tonal'),onclick:()=>{S.tab='list';render();}},t('reports')+' ('+list.length+')'),
     h('span',{style:'flex:1'}),
     h('button',{class:'btn outline',onclick:async()=>{await start();}},'⟳ '+t('refresh')),
-    h('button',{class:'btn outline',onclick:()=>exportCsv(list)},t('export')));
+    h('button',{class:'btn outline',onclick:e=>exportXlsx(list,e.currentTarget)},t('export')));
   const linkBox=h('p',{class:'muted'},t('publicLink')+': ',h('a',{href:pub,target:'_blank'},pub));
   root.append(h('div',{class:'wrap'},tabs,filtersBar(),S.tab==='dash'?renderDash(list):renderTable(list),linkBox));
   ECO.applyLang();
