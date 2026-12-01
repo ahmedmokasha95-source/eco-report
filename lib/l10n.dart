@@ -21,6 +21,15 @@ String trf(String ar, List<Object?> args) {
 }
 
 const Map<String, String> _kEn = {
+  'تعديل البلاغ': 'Edit report',
+  'تم حفظ التعديل ✅': 'Changes saved ✅',
+  'تعديل بلاغ {0}': 'Edit report {0}',
+  'صورة المخالفة': 'Violation photo',
+  'تغيير الصورة': 'Change photo',
+  'الموقع (GPS)': 'Location (GPS)',
+  'استخدم موقعي الحالي': 'Use my current location',
+  'مسح الموقع': 'Clear location',
+  'حفظ التعديل': 'Save changes',
   // الشاشة الافتتاحية واختيار المصنع
   'رصد المخالفات': 'Violation Monitoring',
   'رصد المخالفات البيئية': 'Environmental Violation Monitoring',

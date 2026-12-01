@@ -35,6 +35,7 @@ part 'biometric.dart';
 part 'analytics.dart';
 part 'earth.dart';
 part 'xlsx_export.dart';
+part 'edit_report.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -228,6 +229,7 @@ class Report {
   bool remote;
   bool dirty;
   String? factoryId;
+  String? createdBy;
 
   Report({
     required this.id,
@@ -254,6 +256,7 @@ class Report {
     this.remote = false,
     this.dirty = false,
     this.factoryId,
+    this.createdBy,
   })  : impacts = impacts ?? <String>[],
         updatedAt = updatedAt ?? createdAt;
 
@@ -306,6 +309,7 @@ class Report {
         'remote': remote,
         'dirty': dirty,
         'factoryId': factoryId,
+        'createdBy': createdBy,
       };
 
   factory Report.fromJson(Map<String, dynamic> j) => Report(
@@ -341,6 +345,7 @@ class Report {
         remote: (j['remote'] ?? false) as bool,
         dirty: (j['dirty'] ?? false) as bool,
         factoryId: j['factoryId'] as String?,
+        createdBy: j['createdBy'] as String?,
       );
 
   Report copy() => Report.fromJson(toJson());
@@ -1550,6 +1555,7 @@ class SyncService {
   static void _fill(Report r, Map<String, dynamic> row) {
     r.no = (row['factory_no'] as num?)?.toInt() ?? r.no;
     r.factoryId = row['factory_id'] as String?;
+    if (row['created_by'] is String) r.createdBy = row['created_by'] as String;
     r.createdAt = DateTime.parse(row['created_at'] as String).toLocal();
     r.location = (row['location'] ?? '') as String;
     r.type = (row['type'] ?? '') as String;
@@ -1603,8 +1609,19 @@ class SyncService {
   static Future<void> _applyServer(
       Report local, Map<String, dynamic> row) async {
     _fill(local, row);
+    final url = row['image_url'] as String?;
+    if (url != null && url != local.imageUrl) {
+      final p = await _download(url);
+      if (p != null) {
+        local.imagePath = p;
+        local.imageUrl = url;
+      }
+    }
     final closedUrl = row['closed_image_url'] as String?;
-    if (closedUrl != null && closedUrl != local.closedImageUrl) {
+    if (closedUrl == null) {
+      local.closedImagePath = null;
+      local.closedImageUrl = null;
+    } else if (closedUrl != local.closedImageUrl) {
       final p = await _download(closedUrl);
       if (p != null) {
         local.closedImagePath = p;
@@ -3037,6 +3054,7 @@ class _NewReportScreenState extends State<NewReportScreen> {
         lat: _position?.latitude,
         lng: _position?.longitude,
         updatedAt: now,
+        createdBy: Session.instance.userId,
       );
       final saved = await ReportStore.add(r);
       if (r.reporter.isNotEmpty) {
@@ -3307,6 +3325,26 @@ class _DetailScreenState extends State<DetailScreen> {
     }
   }
 
+  bool get _canEdit {
+    final r = _r;
+    if (Session.instance.isAdmin) return true;
+    final uid = Session.instance.userId;
+    return uid != null && r.createdBy == uid;
+  }
+
+  Future<void> _edit() async {
+    final updated = await Navigator.push<Report>(
+      context,
+      MaterialPageRoute(builder: (_) => EditReportScreen(report: _r)),
+    );
+    if (updated == null) return;
+    await ReportStore.update(updated);
+    if (mounted) {
+      setState(() => _r = updated);
+      snack(context, tr('تم حفظ التعديل ✅'));
+    }
+  }
+
   Future<void> _update() async {
     final updated = await showModalBottomSheet<Report>(
       context: context,
@@ -3339,6 +3377,12 @@ class _DetailScreenState extends State<DetailScreen> {
       appBar: AppBar(
         title: Text(trf('بلاغ {0}', [noText(r)])),
         actions: [
+          if (_canEdit)
+            IconButton(
+              tooltip: tr('تعديل البلاغ'),
+              icon: const Icon(Icons.edit_outlined),
+              onPressed: _edit,
+            ),
           // الأدمن يحذف أي بلاغ (حتى اللي على السيرفر)، والمستخدم يحذف اللي لسه ماتبعتش.
           if (!r.remote || Session.instance.isAdmin)
             IconButton(
@@ -3465,6 +3509,16 @@ class _DetailScreenState extends State<DetailScreen> {
             style:
                 FilledButton.styleFrom(minimumSize: const Size.fromHeight(50)),
           ),
+          if (_canEdit) ...[
+            const SizedBox(height: 10),
+            OutlinedButton.icon(
+              onPressed: _edit,
+              icon: const Icon(Icons.edit),
+              label: Text(tr('تعديل البلاغ')),
+              style: OutlinedButton.styleFrom(
+                  minimumSize: const Size.fromHeight(48)),
+            ),
+          ],
           const SizedBox(height: 10),
           OutlinedButton.icon(
             onPressed: () => shareReport(context, r),
