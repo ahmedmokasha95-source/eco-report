@@ -824,7 +824,7 @@ class _FactoryReportsScreenState extends State<FactoryReportsScreen> {
     if (kind == 'pdf') {
       await exportPdf(context, _filtered, title);
     } else {
-      await exportCsv(context, _filtered);
+      await exportXlsx(context, _filtered);
     }
   }
 

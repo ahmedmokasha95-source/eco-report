@@ -2,7 +2,10 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
+import 'dart:typed_data';
 
+import 'package:archive/archive.dart' as zip;
+import 'package:flutter/foundation.dart' show compute;
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
@@ -11,6 +14,7 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:http/http.dart' as http;
+import 'package:image/image.dart' as imglib;
 import 'package:image_picker/image_picker.dart';
 import 'package:latlong2/latlong.dart' show LatLng;
 import 'package:local_auth/local_auth.dart';
@@ -30,6 +34,8 @@ part 'l10n.dart';
 part 'biometric.dart';
 part 'analytics.dart';
 part 'earth.dart';
+part 'xlsx_export.dart';
+part 'edit_report.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -223,6 +229,7 @@ class Report {
   bool remote;
   bool dirty;
   String? factoryId;
+  String? createdBy;
 
   Report({
     required this.id,
@@ -249,6 +256,7 @@ class Report {
     this.remote = false,
     this.dirty = false,
     this.factoryId,
+    this.createdBy,
   })  : impacts = impacts ?? <String>[],
         updatedAt = updatedAt ?? createdAt;
 
@@ -301,6 +309,7 @@ class Report {
         'remote': remote,
         'dirty': dirty,
         'factoryId': factoryId,
+        'createdBy': createdBy,
       };
 
   factory Report.fromJson(Map<String, dynamic> j) => Report(
@@ -336,6 +345,7 @@ class Report {
         remote: (j['remote'] ?? false) as bool,
         dirty: (j['dirty'] ?? false) as bool,
         factoryId: j['factoryId'] as String?,
+        createdBy: j['createdBy'] as String?,
       );
 
   Report copy() => Report.fromJson(toJson());
@@ -1388,6 +1398,14 @@ class SyncService {
           }
         }
       }
+      // 3) البلاغات اللي اتحذفت من السيرفر تتشال من الموبايل
+      final serverIds = {for (final row in rows) row['id'] as String};
+      final gone = list
+          .where((r) => r.remote && !r.dirty && !serverIds.contains(r.id))
+          .toList();
+      for (final g in gone) {
+        list.remove(g);
+      }
       await ReportStore.saveAll(list);
       return SyncResult(pushed, pulled);
     } on SyncException {
@@ -1396,6 +1414,39 @@ class SyncService {
       throw SyncException(tr('مفيش اتصال بالإنترنت أو السيرفر مش بيرد'));
     } finally {
       running = false;
+    }
+  }
+
+  /// حذف بلاغ من السيرفر (للأدمن بس). بيرمي SyncException لو مفيش صلاحية.
+  static Future<void> deleteRemote(Report r) async {
+    if (!await Session.ensureFresh()) {
+      throw SyncException(tr('انتهت الجلسة، سجّل الدخول من جديد'));
+    }
+    final res = await http
+        .delete(
+          Uri.parse('$_base/rest/v1/reports?id=eq.${r.id}'),
+          headers: _headers({'Prefer': 'return=representation'}),
+        )
+        .timeout(_timeout);
+    if (res.statusCode == 401 || res.statusCode == 403) {
+      throw SyncException(
+          tr('مفيش صلاحية لحذف البلاغ من السيرفر. شغّل سكربت الحذف في Supabase'));
+    }
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      throw SyncException(_explain(res.statusCode, tr('حذف البلاغ')));
+    }
+    final body = jsonDecode(utf8.decode(res.bodyBytes));
+    if (body is List && body.isEmpty) {
+      // السيرفر رفض بصمت (مفيش سياسة حذف) أو البلاغ مش موجود.
+      final chk = await http
+          .get(Uri.parse('$_base/rest/v1/reports?id=eq.${r.id}&select=id'),
+              headers: _headers())
+          .timeout(_timeout);
+      final still = jsonDecode(utf8.decode(chk.bodyBytes));
+      if (still is List && still.isNotEmpty) {
+        throw SyncException(
+            tr('مفيش صلاحية لحذف البلاغ من السيرفر. شغّل سكربت الحذف في Supabase'));
+      }
     }
   }
 
@@ -1504,6 +1555,7 @@ class SyncService {
   static void _fill(Report r, Map<String, dynamic> row) {
     r.no = (row['factory_no'] as num?)?.toInt() ?? r.no;
     r.factoryId = row['factory_id'] as String?;
+    if (row['created_by'] is String) r.createdBy = row['created_by'] as String;
     r.createdAt = DateTime.parse(row['created_at'] as String).toLocal();
     r.location = (row['location'] ?? '') as String;
     r.type = (row['type'] ?? '') as String;
@@ -1557,8 +1609,19 @@ class SyncService {
   static Future<void> _applyServer(
       Report local, Map<String, dynamic> row) async {
     _fill(local, row);
+    final url = row['image_url'] as String?;
+    if (url != null && url != local.imageUrl) {
+      final p = await _download(url);
+      if (p != null) {
+        local.imagePath = p;
+        local.imageUrl = url;
+      }
+    }
     final closedUrl = row['closed_image_url'] as String?;
-    if (closedUrl != null && closedUrl != local.closedImageUrl) {
+    if (closedUrl == null) {
+      local.closedImagePath = null;
+      local.closedImageUrl = null;
+    } else if (closedUrl != local.closedImageUrl) {
       final p = await _download(closedUrl);
       if (p != null) {
         local.closedImagePath = p;
@@ -1737,7 +1800,7 @@ class _AppShellState extends State<AppShell> {
     if (kind == 'pdf') {
       await exportPdf(context, _filtered, title);
     } else {
-      await exportCsv(context, _filtered);
+      await exportXlsx(context, _filtered);
     }
   }
 
@@ -2676,7 +2739,7 @@ class _SettingsTabState extends State<SettingsTab> {
             ),
             const SizedBox(height: 8),
             Text(
-              tr('ملاحظة: البلاغ اللي اتبعت للسيرفر مبيتمسحش (سجل رسمي)، بس بيتقفل من "تحديث الحالة". رقم البلاغ بيتحدد من السيرفر.'),
+              tr('ملاحظة: البلاغ اللي اتبعت للسيرفر الأدمن بس هو اللي يحذفه، وغير كده بيتقفل من "تحديث الحالة". رقم البلاغ بيتحدد من السيرفر.'),
               style: TextStyle(color: Colors.grey, fontSize: 12),
             ),
           ]),
@@ -2991,6 +3054,7 @@ class _NewReportScreenState extends State<NewReportScreen> {
         lat: _position?.latitude,
         lng: _position?.longitude,
         updatedAt: now,
+        createdBy: Session.instance.userId,
       );
       final saved = await ReportStore.add(r);
       if (r.reporter.isNotEmpty) {
@@ -3231,7 +3295,9 @@ class _DetailScreenState extends State<DetailScreen> {
       context: context,
       builder: (_) => AlertDialog(
         title: Text(tr('حذف البلاغ؟')),
-        content: Text(tr('البلاغ هيتمسح نهائي من الموبايل.')),
+        content: Text(_r.remote
+            ? tr('هتحذف البلاغ نهائي من السيرفر ومن كل الأجهزة.')
+            : tr('البلاغ هيتمسح نهائي من الموبايل.')),
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(context, false),
@@ -3243,8 +3309,39 @@ class _DetailScreenState extends State<DetailScreen> {
       ),
     );
     if (ok == true) {
+      if (_r.remote) {
+        try {
+          await SyncService.deleteRemote(_r);
+        } on SyncException catch (e) {
+          if (mounted) snack(context, e.message);
+          return;
+        } catch (_) {
+          if (mounted) snack(context, tr('مفيش اتصال بالإنترنت أو السيرفر مش بيرد'));
+          return;
+        }
+      }
       await ReportStore.delete(_r);
       if (mounted) Navigator.pop(context, true);
+    }
+  }
+
+  bool get _canEdit {
+    final r = _r;
+    if (Session.instance.isAdmin) return true;
+    final uid = Session.instance.userId;
+    return uid != null && r.createdBy == uid;
+  }
+
+  Future<void> _edit() async {
+    final updated = await Navigator.push<Report>(
+      context,
+      MaterialPageRoute(builder: (_) => EditReportScreen(report: _r)),
+    );
+    if (updated == null) return;
+    await ReportStore.update(updated);
+    if (mounted) {
+      setState(() => _r = updated);
+      snack(context, tr('تم حفظ التعديل ✅'));
     }
   }
 
@@ -3280,8 +3377,14 @@ class _DetailScreenState extends State<DetailScreen> {
       appBar: AppBar(
         title: Text(trf('بلاغ {0}', [noText(r)])),
         actions: [
-          // البلاغ اللي اتبعت للسيرفر مبيتمسحش (سجل رسمي)، بس بيتقفل.
-          if (!r.remote)
+          if (_canEdit)
+            IconButton(
+              tooltip: tr('تعديل البلاغ'),
+              icon: const Icon(Icons.edit_outlined),
+              onPressed: _edit,
+            ),
+          // الأدمن يحذف أي بلاغ (حتى اللي على السيرفر)، والمستخدم يحذف اللي لسه ماتبعتش.
+          if (!r.remote || Session.instance.isAdmin)
             IconButton(
               tooltip: tr('حذف'),
               icon: const Icon(Icons.delete_outline),
@@ -3406,6 +3509,16 @@ class _DetailScreenState extends State<DetailScreen> {
             style:
                 FilledButton.styleFrom(minimumSize: const Size.fromHeight(50)),
           ),
+          if (_canEdit) ...[
+            const SizedBox(height: 10),
+            OutlinedButton.icon(
+              onPressed: _edit,
+              icon: const Icon(Icons.edit),
+              label: Text(tr('تعديل البلاغ')),
+              style: OutlinedButton.styleFrom(
+                  minimumSize: const Size.fromHeight(48)),
+            ),
+          ],
           const SizedBox(height: 10),
           OutlinedButton.icon(
             onPressed: () => shareReport(context, r),
