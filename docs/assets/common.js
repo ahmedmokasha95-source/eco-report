@@ -19,6 +19,7 @@ const I18N = {
   map:'الموقع على الخريطة',source:'المصدر',srcWeb:'الويب',srcApp:'التطبيق',newR:'جديد',loadFail:'تعذّر تحميل البيانات',
   topType:'أكثر نوع تكرارًا',topLoc:'أكثر مكان تكرارًا',overdueN:'بلاغات متأخرة عن موعدها',closeRate:'نسبة الإغلاق',
   publicLink:'رابط صفحة تقديم البلاغ',copied:'تم النسخ',
+  noMatch:'مفيش بلاغات مطابقة',noMatchHint:'جرّب تشيل الفلتر أو تغيّر كلمة البحث',clearFilters:'امسح الفلاتر',clearAll:'امسح الكل',lastUpdate:'آخر تحديث',loadingData:'بنجيب البيانات...',tapToOpen:'دوس على أي رقم أو رسمة تشوف البلاغات اللي جواها',month:'الشهر',jumpTo:'شوف كمان',liveBadge:'مباشر',missing:'ناقص',readyToSend:'كله تمام، جاهز للإرسال',removePhoto:'شيل الصورة',photoReady:'الصورة جاهزة',progTitle:'اكتمل',showingN:'بيظهر أول ٢٠٠ بلاغ، استخدم الفلاتر تشوف الباقي',
   Open:'مفتوح','In progress':'جاري المعالجة',Closed:'مغلق',Low:'منخفضة',Medium:'متوسطة',High:'عالية'},
  en:{app:'Environmental Violation Monitoring',tag:'Together for the environment',lang:'العربية',theme:'Theme',
   submitTitle:'Submit a report',submitSub:'Report an environmental violation in a minute, no login needed',
@@ -38,6 +39,7 @@ const I18N = {
   map:'Open on map',source:'Source',srcWeb:'Web',srcApp:'App',newR:'New',loadFail:'Could not load data',
   topType:'Most frequent type',topLoc:'Most frequent location',overdueN:'reports past their due date',closeRate:'Closure rate',
   publicLink:'Public report page link',copied:'Copied',
+  noMatch:'No matching reports',noMatchHint:'Remove the filter or change the search',clearFilters:'Clear filters',clearAll:'Clear all',lastUpdate:'Last update',loadingData:'Loading data...',tapToOpen:'Tap any number or chart to see the reports behind it',month:'Month',jumpTo:'Jump to',liveBadge:'Live',missing:'missing',readyToSend:'All set, ready to send',removePhoto:'Remove photo',photoReady:'Photo ready',progTitle:'completed',showingN:'Showing the first 200 reports, use the filters for the rest',
   Open:'Open','In progress':'In progress',Closed:'Closed',Low:'Low',Medium:'Medium',High:'High'}
 };
 const E = {};

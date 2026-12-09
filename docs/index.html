@@ -13,6 +13,10 @@
 <div id="top"></div>
 <main class="narrow">
   <div class="hero"><h1 data-i="submitTitle"></h1><p class="muted" data-i="submitSub"></p></div>
+  <div class="card" id="progressCard">
+    <div class="pbar"><i id="pfill"></i></div>
+    <p class="muted" id="pnote" style="margin:0;font-size:.85rem;text-align:center"></p>
+  </div>
   <form id="f" class="card" novalidate>
     <div class="field"><span class="lbl" data-i="chooseFactory"></span><div id="factories" class="factory-grid"><span class="spin"></span></div></div>
     <div class="field"><label data-i="location" for="location"></label><select id="location"></select><input id="location_o" class="hide" maxlength="120"></div>
@@ -23,7 +27,8 @@
     <div class="field"><label data-i="desc" for="desc"></label><textarea id="desc" maxlength="2000"></textarea></div>
     <div class="field"><label data-i="reporter" for="reporter"></label><input id="reporter" maxlength="80" autocomplete="name"></div>
     <div class="field"><span class="lbl" data-i="photo"></span>
-      <label class="photo-drop" id="drop"><span id="dropTxt" data-i="addPhoto"></span><img id="prev" class="hide" alt=""><input id="photo" type="file" accept="image/*" class="hide"></label></div>
+      <label class="photo-drop" id="drop"><span id="dropTxt" data-i="addPhoto"></span><img id="prev" class="hide" alt=""><input id="photo" type="file" accept="image/*" class="hide"><button type="button" class="photo-x hide" id="photoX" aria-label="remove">✕</button></label>
+      <p class="muted" id="photoNote" style="margin:0;font-size:.85rem"></p></div>
     <div class="field"><button type="button" class="btn tonal" id="geo" data-i="getLoc"></button><span id="geoMsg" class="muted"></span></div>
     <div id="err" class="msg err hide"></div>
     <button class="btn" id="send" type="submit" data-i="send" style="width:100%"></button>
