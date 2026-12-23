@@ -1,6 +1,6 @@
 (function(){
 const {h,$,t,cfg} = ECO;
-const VERSION = '1.2.1';   // زوّد الرقم ده مع أي تعديل، وبيظهر في الفوتر
+const VERSION = '1.2.2';   // زوّد الرقم ده مع أي تعديل، وبيظهر في الفوتر
 const S = {user:null, factories:[], reports:[], tab:'dash',
   f:{factory:'',status:'',sev:'',type:'',location:'',month:'',overdue:false,q:''},
   exp:0, loadedAt:null, timer:null};
@@ -498,8 +498,8 @@ async function reportXlsx(r){
     b.value=(v==null||String(v).trim()==='')?'-':String(v);
     b.alignment={horizontal:'right',vertical:'top',wrapText:true};
     // ارتفاع الصف يكفي سطور النص ملفوفة (سطر ١٩ + هامش) علشان الكلام ميتقصش
-    const lines=Math.ceil(String(b.value).length/60);
-    if(lines>1) ws.getRow(row).height=Math.min(160,19*lines+6);
+    const lines=Math.ceil(String(b.value).length/45);
+    if(lines>1) ws.getRow(row).height=Math.min(180,19*lines+6);
     row++;
   }
   for(const [label,url] of wbPhotos(r)){
