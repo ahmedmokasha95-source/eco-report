@@ -1,6 +1,6 @@
 (function(){
 const {h,$,t,cfg} = ECO;
-const VERSION = '1.2.2';   // زوّد الرقم ده مع أي تعديل، وبيظهر في الفوتر
+const VERSION = '1.2.3';   // زوّد الرقم ده مع أي تعديل، وبيظهر في الفوتر
 const S = {user:null, factories:[], reports:[], tab:'dash',
   f:{factory:'',status:'',sev:'',type:'',location:'',month:'',overdue:false,q:''},
   exp:0, loadedAt:null, timer:null};
@@ -20,9 +20,15 @@ async function ensureFresh(){
   if(!r.ok) return false; saveSes(await r.json()); return true;
 }
 async function login(user,pw){
-  const r=await fetch(cfg.url+'/auth/v1/token?grant_type=password',{method:'POST',headers:{apikey:cfg.key,'Content-Type':'application/json'},body:JSON.stringify({email:user.trim().toLowerCase()+'@'+cfg.userDomain,password:pw})});
+  // لو الشبكة أو السيرفر وقع، لازم تطلع رسالة واضحة والزرار يرجع شغال —
+  // صفحة ميتة من غير كلام أسوأ من رسالة خطأ.
+  let r;
+  try{
+    r=await fetch(cfg.url+'/auth/v1/token?grant_type=password',{method:'POST',headers:{apikey:cfg.key,'Content-Type':'application/json'},body:JSON.stringify({email:user.trim().toLowerCase()+'@'+cfg.userDomain,password:pw})});
+  }catch(_){ return t('noConn'); }
   if(!r.ok) return t('badLogin');
-  saveSes(await r.json()); return await loadProfile();
+  try{ saveSes(await r.json()); return await loadProfile(); }
+  catch(_){ return t('noConn'); }
 }
 async function loadProfile(){
   const r=await ECO.rest(`/rest/v1/profiles?id=eq.${S.uid}&select=username,full_name,role,factory_id`);
@@ -78,7 +84,9 @@ function renderLogin(msg){
   const err=h('div',{class:'msg err'+(msg?'':' hide')},msg||'');
   const u=h('input',{autocomplete:'username',autocapitalize:'none'}), p=h('input',{type:'password',autocomplete:'current-password'});
   const go=h('button',{class:'btn',type:'submit',style:'width:100%'}); go.dataset.i='login';
-  const form=h('form',{class:'card login',onsubmit:async e=>{e.preventDefault(); go.disabled=true; const m=await login(u.value,p.value); go.disabled=false; if(m){err.textContent=m;err.classList.remove('hide');} else start();}},
+  const form=h('form',{class:'card login',onsubmit:async e=>{e.preventDefault(); go.disabled=true;
+    let m=null; try{ m=await login(u.value,p.value); }catch(_){ m=t('noConn'); }
+    go.disabled=false; if(m){err.textContent=m;err.classList.remove('hide');} else start();}},
     h('h2',{'data-i':'adminLogin'}),
     h('div',{class:'field'},h('label',{'data-i':'username'}),u),h('div',{class:'field'},h('label',{'data-i':'password'}),p),err,go);
   root.append(form); ECO.applyLang();

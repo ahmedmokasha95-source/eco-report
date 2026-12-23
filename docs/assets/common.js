@@ -41,7 +41,8 @@ const I18N = {
   wbOpenMail:'افتح الأوتلوك',
   wbFailTitle:'الملف مش اتجهز',
   wbFailBody:'مقدرتش أجهز ملف الإكسل. تقدر تبعت البيانات كنص في الإيميل لحد ما نحلها.',
-  wbSendText:'ابعت البيانات نص في إيميل'},
+  wbSendText:'ابعت البيانات نص في إيميل',
+  noConn:'مفيش اتصال بالسيرفر. اتأكد من النت وجرب تاني.'},
 
  en:{app:'Environmental Violation Monitoring',tag:'Together for the environment',lang:'العربية',theme:'Theme',
   submitTitle:'Submit a report',submitSub:'Report an environmental violation in a minute, no login needed',
@@ -83,7 +84,8 @@ const I18N = {
   wbOpenMail:'Open Outlook',
   wbFailTitle:'The file could not be prepared',
   wbFailBody:'I could not build the Excel file. You can still send the details as text in an email until it is fixed.',
-  wbSendText:'Send the details as text in an email'}
+  wbSendText:'Send the details as text in an email',
+  noConn:'No connection to the server. Check your connection and try again.'}
 };
 const E = {};
 E.cfg = C; E.opts = O;
