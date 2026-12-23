@@ -1,5 +1,6 @@
 (function(){
 const {h,$,t,cfg} = ECO;
+const VERSION = '1.1';   // زوّد الرقم ده مع أي تعديل، وبيظهر في الفوتر
 const S = {user:null, factories:[], reports:[], tab:'dash',
   f:{factory:'',status:'',sev:'',type:'',location:'',month:'',overdue:false,q:''},
   exp:0, loadedAt:null, timer:null};
@@ -320,11 +321,96 @@ function render(){
     h('button',{type:'button',class:'btn outline',onclick:e=>exportXlsx(list,e.currentTarget)},t('export')));
   const foot=h('div',{class:'foot muted'},
     h('p',{},h('span',{class:'live-dot'}),' ',t('liveBadge'),' · ',t('lastUpdate')+' '+(clock(S.loadedAt)||'—')),
-    h('p',{},t('publicLink')+': ',h('a',{href:pub,target:'_blank',rel:'noopener'},pub)));
+    h('p',{},t('publicLink')+': ',h('a',{href:pub,target:'_blank',rel:'noopener'},pub),' · v'+VERSION));
   root.append(h('div',{class:'wrap'},tabs,filtersBar(),activeFilters(),h('div',{class:'view'},S.tab==='dash'?renderDash(list):renderTable(list)),foot));
   ECO.applyLang();
 }
 document.addEventListener('langchange',()=>{ if(S.user) render(); else renderLogin(); });
+
+// ---------- send a report by email ----------
+// التطبيق مش بيبعت إيميل بنفسه ولا بيحفظ مستلمين: بيفتح تطبيق الإيميل اللي على
+// الجهاز وبيانات البلاغ جاهزة جواه، وصاحب الجهاز هو اللي يختار يبعته لمين.
+const MAIL_LIMIT = 3000;   // روابط mailto الطويلة بتتقص في بعض تطبيقات الإيميل
+const RLM = '\u200F';      // علامة اتجاه: سطور العربية تبدأ صح في الإيميل
+const mailRL = s => String(s==null?'':s).split(/\r?\n/).map(l=>RLM+l).join('\n');
+const mailTo = (subject,body) => 'mailto:?subject='+encodeURIComponent(subject)+'&body='+encodeURIComponent(body);
+const mailOutlook = (subject,body) => 'ms-outlook://compose?to=&subject='+encodeURIComponent(subject)+'&body='+encodeURIComponent(body);
+const mailWhen = d => { if(!d) return ''; const x=new Date(d); return ECO.fmtDate(x)+' '+String(x.getHours()).padStart(2,'0')+':'+String(x.getMinutes()).padStart(2,'0'); };
+
+function reportMail(r){
+  const no = r.factory_no ? '#'+r.factory_no : String(r.id||'').slice(0,8);
+  const subject = t('mailSubject')+' '+no+' · '+optLabel('type',r.type);
+  // cap = أقصى طول للوصف (صفر = من غير قطع)؛ photos = هل نحط روابط الصور
+  function build(cap, photos){
+    const L=[]; const add=(k,v)=>{ if(v==null||String(v).trim()==='') return; L.push(RLM+k+': '+String(v).trim()); };
+    add(t('id'), no);
+    add(t('date'), mailWhen(r.created_at));
+    add(t('factory'), fname(r.factory_id));
+    add(t('type'), optLabel('type',r.type));
+    add(t('location'), optLabel('location',r.location));
+    add(t('severity'), t(r.severity)||r.severity);
+    add(t('status'), t(r.status)||r.status);
+    add(t('resp'), ECO.optText('resp',r.responsibility));
+    add(t('mailReporter'), r.reporter);
+    const desc = String(r.description||'');
+    L.push(''); L.push(RLM+t('desc')+':');
+    L.push(mailRL(cap && desc.length>cap ? desc.slice(0,cap).replace(/\s+$/,'')+'…' : desc));
+    if(r.corrective_action){ L.push(''); L.push(RLM+t('corrective')+': '+String(r.corrective_action).trim()); }
+    if(r.due_date) add(t('due'), ECO.fmtDate(r.due_date));
+    if(photos && r.image_url){ L.push(''); L.push(RLM+t('before')+' ('+t('photo')+'): '+r.image_url); }
+    if(photos && r.closed_image_url){ L.push(RLM+t('after')+' ('+t('photo')+'): '+r.closed_image_url); }
+    L.push(''); L.push(RLM+t('mailFooter'));
+    return L.join('\n');
+  }
+  let body = build(0,true);
+  if(mailTo(subject,body).length>MAIL_LIMIT) body = build(300,true);
+  if(mailTo(subject,body).length>MAIL_LIMIT) body = build(0,false);   // الوصف الكامل أهم من روابط الصور
+  if(mailTo(subject,body).length>MAIL_LIMIT) body = build(120,false);
+  return {subject:subject, body:body};
+}
+
+function legacyCopy(text){
+  try{
+    const ta=h('textarea',{readonly:true,style:'position:fixed;top:-2000px;opacity:0'},text);
+    document.body.append(ta); ta.select(); ta.setSelectionRange(0,text.length);
+    const ok=document.execCommand('copy'); ta.remove(); return !!ok;
+  }catch(_){ return false; }
+}
+function copyText(text){
+  if(navigator.clipboard && navigator.clipboard.writeText)
+    return navigator.clipboard.writeText(text).then(()=>true,()=>legacyCopy(text));
+  return Promise.resolve(legacyCopy(text));
+}
+
+function showMailFallback(subject, body, copied){
+  const bg=h('div',{class:'drawer-bg',onclick:e=>{ if(e.target===bg) bg.remove(); }});
+  const copyBtn=h('button',{class:'btn',style:'width:100%',onclick:()=>copyText(body).then(ok=>{
+    copyBtn.textContent = ok ? t('mailCopyOk') : t('mailCopyFail');
+    setTimeout(()=>{ copyBtn.textContent=t('mailCopy'); },2400);
+  })},t('mailCopy'));
+  bg.append(h('div',{class:'drawer'},
+    h('div',{style:'display:flex;justify-content:space-between;align-items:center'},h('h2',{},t('mailFailTitle')),
+      h('button',{type:'button',class:'btn outline',onclick:()=>bg.remove()},t('close'))),
+    h('p',{class:'muted'},copied?t('mailFailCopied'):t('mailFailManual')),
+    h('div',{class:'field'},h('label',{},t('mailSubjectLbl')),h('input',{readonly:true,value:subject})),
+    h('div',{class:'field'},h('label',{},t('mailBodyLbl')),h('textarea',{readonly:true,style:'min-height:150px'},body)),
+    h('div',{style:'margin-top:12px'},copyBtn)));
+  document.body.append(bg);
+}
+
+// بيفتح تطبيق الإيميل، ولو مفيش حاجة فتحت بينسخ النص ويقول له
+function openComposer(url, subject, body){
+  let left=false;
+  const onVis=()=>{ if(document.visibilityState==='hidden') left=true; };
+  const onBlur=()=>{ left=true; };
+  document.addEventListener('visibilitychange',onVis); window.addEventListener('blur',onBlur);
+  try{ const a=h('a',{href:url,style:'display:none'}); document.body.append(a); a.click(); a.remove(); }catch(_){}
+  setTimeout(()=>{
+    document.removeEventListener('visibilitychange',onVis); window.removeEventListener('blur',onBlur);
+    if(left) return;                       // التطبيق ساب الشاشة = الإيميل فتح
+    copyText(body).then(ok=>showMailFallback(subject,body,ok));
+  },1600);
+}
 
 // ---------- drawer ----------
 function openDrawer(r){
@@ -353,6 +439,10 @@ function openDrawer(r){
       ...kv(t('resp'),ECO.optText('resp',r.responsibility)),...kv(t('severity'),t(r.severity)),...kv(t('impacts'),(r.impacts||[]).map(i=>ECO.optText('impacts',i)).join('، ')),
       ...kv(t('reporter'),r.reporter),...kv(t('source'),r.submitted_via==='web'?t('srcWeb'):t('srcApp')),...kv(t('desc'),r.description)),
     r.lat!=null&&r.lng!=null?h('p',{},h('a',{href:`https://maps.google.com/?q=${r.lat},${r.lng}`,target:'_blank',rel:'noopener'},'📍 '+t('map'))):null,
+    h('div',{style:'margin:12px 0 4px'},
+      h('button',{type:'button',class:'btn tonal',style:'width:100%',onclick:()=>{ const m=reportMail(r); openComposer(mailTo(m.subject,m.body),m.subject,m.body); }},t('mailBtn')),
+      h('button',{type:'button',class:'btn outline',style:'width:100%;margin-top:8px',onclick:()=>{ const m=reportMail(r); openComposer(mailOutlook(m.subject,m.body),m.subject,m.body); }},t('mailOutlook')),
+      h('p',{class:'muted',style:'font-size:.85rem;margin:8px 0 0;text-align:center'},t('mailHint'))),
     h('div',{class:'field'},h('label',{},t('status')),st),h('div',{class:'field'},h('label',{},t('due')),due),h('div',{class:'field'},h('label',{},t('corrective')),ca),msg,err,save);
   bg.append(d); document.body.append(bg); }
 

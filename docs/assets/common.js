@@ -20,7 +20,15 @@ const I18N = {
   topType:'أكثر نوع تكرارًا',topLoc:'أكثر مكان تكرارًا',overdueN:'بلاغات متأخرة عن موعدها',closeRate:'نسبة الإغلاق',
   publicLink:'رابط صفحة تقديم البلاغ',copied:'تم النسخ',
   noMatch:'مفيش بلاغات مطابقة',noMatchHint:'جرّب تشيل الفلتر أو تغيّر كلمة البحث',clearFilters:'امسح الفلاتر',clearAll:'امسح الكل',lastUpdate:'آخر تحديث',loadingData:'بنجيب البيانات...',tapToOpen:'دوس على أي رقم أو رسمة تشوف البلاغات اللي جواها',month:'الشهر',jumpTo:'شوف كمان',liveBadge:'مباشر',missing:'ناقص',readyToSend:'كله تمام، جاهز للإرسال',removePhoto:'شيل الصورة',photoReady:'الصورة جاهزة',progTitle:'اكتمل',showingN:'بيظهر أول ٢٠٠ بلاغ، استخدم الفلاتر تشوف الباقي',
-  Open:'مفتوح','In progress':'جاري المعالجة',Closed:'مغلق',Low:'منخفضة',Medium:'متوسطة',High:'عالية'},
+  Open:'مفتوح','In progress':'جاري المعالجة',Closed:'مغلق',Low:'منخفضة',Medium:'متوسطة',High:'عالية',
+  mailBtn:'إرسال البلاغ بالإيميل',mailOutlook:'أو افتحه في Outlook على طول',
+  mailHint:'بيانات البلاغ هتتفتح جاهزة، وانت تختار المستلم جوه الرسالة.',
+  mailSubject:'بلاغ مخالفة',mailFooter:'من لوحة رصد المخالفات البيئية',photo:'صورة',mailReporter:'المبلّغ',
+  mailFailTitle:'الإيميل مفتحش',
+  mailFailCopied:'مفيش تطبيق إيميل اتفتح من هنا، بس نص البلاغ اتنسخ. افتح الأوتلوك، اعمل رسالة جديدة، والصقه.',
+  mailFailManual:'مفيش تطبيق إيميل اتفتح. انسخ الموضوع والنص من تحت وحطهم في رسالة جديدة في الأوتلوك.',
+  mailSubjectLbl:'الموضوع',mailBodyLbl:'نص البلاغ',mailCopy:'نسخ النص',mailCopyOk:'النص اتنسخ',
+  mailCopyFail:'النسخ مش متاح، حدد النص وانسخه بإيدك'},
  en:{app:'Environmental Violation Monitoring',tag:'Together for the environment',lang:'العربية',theme:'Theme',
   submitTitle:'Submit a report',submitSub:'Report an environmental violation in a minute, no login needed',
   chooseFactory:'Choose the factory',location:'Location',type:'Violation type',resp:'Responsible party',severity:'Severity',
@@ -40,7 +48,15 @@ const I18N = {
   topType:'Most frequent type',topLoc:'Most frequent location',overdueN:'reports past their due date',closeRate:'Closure rate',
   publicLink:'Public report page link',copied:'Copied',
   noMatch:'No matching reports',noMatchHint:'Remove the filter or change the search',clearFilters:'Clear filters',clearAll:'Clear all',lastUpdate:'Last update',loadingData:'Loading data...',tapToOpen:'Tap any number or chart to see the reports behind it',month:'Month',jumpTo:'Jump to',liveBadge:'Live',missing:'missing',readyToSend:'All set, ready to send',removePhoto:'Remove photo',photoReady:'Photo ready',progTitle:'completed',showingN:'Showing the first 200 reports, use the filters for the rest',
-  Open:'Open','In progress':'In progress',Closed:'Closed',Low:'Low',Medium:'Medium',High:'High'}
+  Open:'Open','In progress':'In progress',Closed:'Closed',Low:'Low',Medium:'Medium',High:'High',
+  mailBtn:'Send this report by email',mailOutlook:'Or open it in Outlook directly',
+  mailHint:'The report details open pre-filled; you pick the recipient in the mail app.',
+  mailSubject:'Violation report',mailFooter:'From the Environmental Violation Monitoring dashboard',photo:'Photo',mailReporter:'Reporter',
+  mailFailTitle:'The email did not open',
+  mailFailCopied:'No mail app opened from here, but the report text was copied. Open Outlook, start a new message and paste it.',
+  mailFailManual:'No mail app opened. Copy the subject and the text below into a new message in Outlook.',
+  mailSubjectLbl:'Subject',mailBodyLbl:'Report text',mailCopy:'Copy the text',mailCopyOk:'Copied',
+  mailCopyFail:'Copy is not available, select the text and copy it yourself'}
 };
 const E = {};
 E.cfg = C; E.opts = O;

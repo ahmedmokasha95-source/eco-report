@@ -10,3 +10,11 @@ Only the public publishable key is in `config.js`. Never put a secret key here.
 - The list renders as tappable cards on phones (no sideways table) and as the table on wide screens.
 - Loading shows a skeleton, an empty result shows a "no match" card with a clear-filters button, and the footer shows a live dot plus the last refresh time.
 - Public page: live progress bar ("3 / 4 · missing: photo"), red outline on the fields still missing, and a remove button on the photo.
+
+## Send a report by email (v1.1)
+- Every report in the dashboard drawer has two actions: "إرسال البلاغ بالإيميل" (opens the phone's mail composer through `mailto:` with the report details pre-filled, recipient empty) and "أو افتحه في Outlook على طول" (`ms-outlook://compose`, goes straight to Outlook).
+- The body carries the reference, date and time, factory, type, location, severity, status, responsible party, reporter, description, corrective action, due date and the before/after photo links. Everything is URL-encoded; the body follows the dashboard language.
+- Nothing is sent from the app and no recipient list is stored: he picks the recipient inside the mail app.
+- If no mail app opens within ~1.6s (desktop, sandboxed frame, no handler), the text is copied to the clipboard and a panel shows the subject and body to copy by hand.
+- Long reports: the `mailto:` URL is capped at 3000 characters (mail apps truncate longer ones). Over the cap the description is shortened with "…" first, then the photo links are dropped; the full text always stays in the report.
+- Cache: `?v=1.1` on every asset in `index.html` and `admin.html`, and the dashboard footer shows `v1.1`.
