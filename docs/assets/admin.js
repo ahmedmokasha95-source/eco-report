@@ -1,6 +1,6 @@
 (function(){
 const {h,$,t,cfg} = ECO;
-const VERSION = '1.1';   // زوّد الرقم ده مع أي تعديل، وبيظهر في الفوتر
+const VERSION = '1.2';   // زوّد الرقم ده مع أي تعديل، وبيظهر في الفوتر
 const S = {user:null, factories:[], reports:[], tab:'dash',
   f:{factory:'',status:'',sev:'',type:'',location:'',month:'',overdue:false,q:''},
   exp:0, loadedAt:null, timer:null};
@@ -334,7 +334,6 @@ const MAIL_LIMIT = 3000;   // روابط mailto الطويلة بتتقص في �
 const RLM = '\u200F';      // علامة اتجاه: سطور العربية تبدأ صح في الإيميل
 const mailRL = s => String(s==null?'':s).split(/\r?\n/).map(l=>RLM+l).join('\n');
 const mailTo = (subject,body) => 'mailto:?subject='+encodeURIComponent(subject)+'&body='+encodeURIComponent(body);
-const mailOutlook = (subject,body) => 'ms-outlook://compose?to=&subject='+encodeURIComponent(subject)+'&body='+encodeURIComponent(body);
 const mailWhen = d => { if(!d) return ''; const x=new Date(d); return ECO.fmtDate(x)+' '+String(x.getHours()).padStart(2,'0')+':'+String(x.getMinutes()).padStart(2,'0'); };
 
 function reportMail(r){
@@ -399,7 +398,7 @@ function showMailFallback(subject, body, copied){
 }
 
 // بيفتح تطبيق الإيميل، ولو مفيش حاجة فتحت بينسخ النص ويقول له
-function openComposer(url, subject, body){
+function openComposer(url, subject, body, quiet){
   let left=false;
   const onVis=()=>{ if(document.visibilityState==='hidden') left=true; };
   const onBlur=()=>{ left=true; };
@@ -408,8 +407,211 @@ function openComposer(url, subject, body){
   setTimeout(()=>{
     document.removeEventListener('visibilitychange',onVis); window.removeEventListener('blur',onBlur);
     if(left) return;                       // التطبيق ساب الشاشة = الإيميل فتح
+    if(quiet) return;                      // في مسار الملف فيه بانل بيشرح بنفسه
     copyText(body).then(ok=>showMailFallback(subject,body,ok));
   },1600);
+}
+
+// ---------- ملف إكسل للبلاغ ----------
+// بنعمل ملف xlsx فيه البيانات والصورة جواه، وبنشاركه من شاشة المشاركة في
+// الموبايل (Web Share) فيختار الأوتلوك والملف بيروح مرفق. لو المشاركة بالملفات
+// مش متاحة: الملف بيتحمل على الجهاز ورسالة فيها سطرين بتفتح في الأوتلوك.
+const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+const wbNo = r => r.factory_no ? String(r.factory_no) : String(r.id||'').slice(0,8);
+const wbName = r => 'balagh-report-'+String(wbNo(r)).replace(/[^0-9A-Za-z-]/g,'')+'.xlsx';
+const wbEsc = s => String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+
+function wbRows(r){
+  return [
+    [t('id'), wbNo(r)],
+    [t('date'), mailWhen(r.created_at)],
+    [t('factory'), fname(r.factory_id)],
+    [t('location'), optLabel('location',r.location)],
+    [t('type'), optLabel('type',r.type)],
+    [t('severity'), t(r.severity)||r.severity],
+    [t('status'), t(r.status)||r.status],
+    [t('resp'), ECO.optText('resp',r.responsibility)],
+    [t('mailReporter'), r.reporter],
+    [t('source'), r.submitted_via==='web'?t('srcWeb'):t('srcApp')],
+    [t('impacts'), (r.impacts||[]).map(i=>ECO.optText('impacts',i)).join('، ')],
+    [t('desc'), r.description],
+    [t('corrective'), r.corrective_action],
+    [t('due'), r.due_date?ECO.fmtDate(r.due_date):'']
+  ];
+}
+function wbPhotos(r){
+  const out=[];
+  if(r.image_url) out.push([t('before'), r.image_url]);
+  if(r.closed_image_url) out.push([t('after'), r.closed_image_url]);
+  return out;
+}
+async function photoBlob(url){
+  const res=await fetch(url,{mode:'cors',credentials:'omit'});
+  if(!res.ok) throw new Error('photo '+res.status);
+  const b=await res.blob();
+  if(!/^image\//.test(b.type||'')) throw new Error('not an image');
+  return b;
+}
+function photoSize(blob){
+  if(window.createImageBitmap) return createImageBitmap(blob).then(bmp=>{ const s={w:bmp.width,h:bmp.height}; if(bmp.close) bmp.close(); return s; });
+  return new Promise((res,rej)=>{ const i=new Image(), u=URL.createObjectURL(blob);
+    i.onload=()=>{ URL.revokeObjectURL(u); res({w:i.width,h:i.height}); };
+    i.onerror=()=>{ URL.revokeObjectURL(u); rej(new Error('img')); }; i.src=u; });
+}
+// نصغّر الصورة قبل ما نحطها في الملف: صور الموبايل كبيرة والملف بيكبر معاها
+async function shrinkBlob(blob, maxW){
+  const bmp=await createImageBitmap(blob);
+  const k=Math.min(1,(maxW||900)/bmp.width);
+  const c=document.createElement('canvas');
+  c.width=Math.max(1,Math.round(bmp.width*k)); c.height=Math.max(1,Math.round(bmp.height*k));
+  c.getContext('2d').drawImage(bmp,0,0,c.width,c.height);
+  if(bmp.close) bmp.close();
+  const out=await new Promise(r=>c.toBlob(r,'image/jpeg',0.82));
+  if(!out) throw new Error('shrink failed');
+  return {buf:await out.arrayBuffer(), w:c.width, h:c.height};
+}
+function blobDataUrl(blob){ return new Promise((res,rej)=>{ const f=new FileReader(); f.onload=()=>res(f.result); f.onerror=()=>rej(new Error('read')); f.readAsDataURL(blob); }); }
+
+async function reportXlsx(r){
+  await loadExcelJS();
+  const wb=new ExcelJS.Workbook(); wb.creator='Balagh'; wb.created=new Date();
+  const ws=wb.addWorksheet(t('reports'),{views:[{rightToLeft:true,showGridLines:false}]});
+  ws.columns=[{width:20},{width:44},{width:18},{width:18}];
+  // لو طبع الملف: يتظبط على صفحة واحدة بالعرض
+  ws.pageSetup={paperSize:9,orientation:'portrait',fitToPage:true,fitToWidth:1,fitToHeight:0,margins:{left:0.4,right:0.4,top:0.5,bottom:0.5,header:0.2,footer:0.2}};
+  const HEAD='FF2E7D32', SOFT='FFF1F8E9';
+  ws.mergeCells('A1:D1');
+  const ttl=ws.getCell('A1');
+  ttl.value=t('wbTitle')+' '+wbNo(r);
+  ttl.font={bold:true,size:14,color:{argb:'FFFFFFFF'}};
+  ttl.fill={type:'pattern',pattern:'solid',fgColor:{argb:HEAD}};
+  ttl.alignment={horizontal:'center',vertical:'middle'};
+  ws.getRow(1).height=26;
+  let row=3;
+  for(const [k,v] of wbRows(r)){
+    const a=ws.getCell('A'+row);
+    a.value=k; a.font={bold:true,color:{argb:'FF37474F'}};
+    a.fill={type:'pattern',pattern:'solid',fgColor:{argb:SOFT}};
+    a.alignment={horizontal:'right',vertical:'top',wrapText:true};
+    ws.mergeCells('B'+row+':D'+row);
+    const b=ws.getCell('B'+row);
+    b.value=(v==null||String(v).trim()==='')?'-':String(v);
+    b.alignment={horizontal:'right',vertical:'top',wrapText:true};
+    if(String(b.value).length>60) ws.getRow(row).height=Math.min(90,18*Math.ceil(String(b.value).length/60));
+    row++;
+  }
+  for(const [label,url] of wbPhotos(r)){
+    row++;
+    const a=ws.getCell('A'+row);
+    a.value=label; a.font={bold:true,color:{argb:'FF37474F'}};
+    a.fill={type:'pattern',pattern:'solid',fgColor:{argb:SOFT}};
+    a.alignment={horizontal:'right',vertical:'top'};
+    ws.mergeCells('B'+row+':D'+row);
+    try{
+      const blob=await photoBlob(url);
+      let buf, size, ext='jpeg';
+      try{ const sh=await shrinkBlob(blob,900); buf=sh.buf; size={w:sh.w,h:sh.h}; }
+      catch(_){ buf=await blob.arrayBuffer(); size=await photoSize(blob); ext=/png/i.test(blob.type)?'png':'jpeg'; }
+      const k=Math.min(1,430/size.w,330/size.h);
+      const w=Math.max(60,Math.round(size.w*k)), h=Math.max(45,Math.round(size.h*k));
+      const id=wb.addImage({buffer:buf,extension:ext});
+      ws.addImage(id,{tl:{col:0.08,row:row},ext:{width:w,height:h}});
+      const need=Math.ceil(h/18)+1;
+      for(let i=1;i<=need;i++) ws.getRow(row+i).height=18;
+      row += need;   // نعدّي الصفوف اللي الصورة واقفة عليها علشان اللي بعدها متبقاش فوقها
+    }catch(e){
+      const b=ws.getCell('B'+row);
+      b.value=t('wbPhotoFail')+' '+url;
+      b.font={color:{argb:'FFC62828'}};
+      b.alignment={horizontal:'right',vertical:'top',wrapText:true};
+    }
+  }
+  const buf=await wb.xlsx.writeBuffer();
+  return new Blob([buf],{type:XLSX_MIME});
+}
+
+// بديل لو ExcelJS مش اتحمّل: جدول HTML بيتحفظ بامتداد xls ويفتح في إكسل
+async function reportXls(r){
+  let html='<html dir="rtl"><head><meta charset="utf-8"></head><body>';
+  html+='<table border="1" cellspacing="0" cellpadding="6" style="font-family:Arial;font-size:12pt">';
+  html+='<tr><td colspan="2" style="background:#2E7D32;color:#fff;font-weight:bold;font-size:14pt;text-align:center">'+wbEsc(t('wbTitle')+' '+wbNo(r))+'</td></tr>';
+  for(const [k,v] of wbRows(r)) html+='<tr><td style="background:#F1F8E9;font-weight:bold;width:170px">'+wbEsc(k)+'</td><td>'+wbEsc(v||'-')+'</td></tr>';
+  for(const [label,url] of wbPhotos(r)){
+    let cell='';
+    try{
+      const blob=await photoBlob(url);
+      let small;
+      try{ const sh=await shrinkBlob(blob,900); small=new Blob([sh.buf],{type:'image/jpeg'}); }catch(_){ small=blob; }
+      cell='<img src="'+await blobDataUrl(small)+'" width="420">';
+    }
+    catch(e){ cell=wbEsc(t('wbPhotoFail')+' '+url); }
+    html+='<tr><td style="background:#F1F8E9;font-weight:bold">'+wbEsc(label)+'</td><td>'+cell+'</td></tr>';
+  }
+  html+='</table></body></html>';
+  return new Blob(['\ufeff'+html],{type:'application/vnd.ms-excel'});
+}
+
+async function buildReportFile(r){
+  try{ return {blob:await reportXlsx(r), filename:wbName(r), kind:'xlsx'}; }
+  catch(e){ console.warn('xlsx failed, falling back to xls',e); return {blob:await reportXls(r), filename:wbName(r).replace(/\.xlsx$/,'.xls'), kind:'xls'}; }
+}
+
+function shortBody(r, filename){
+  const L=[RLM+t('mailSubject')+' '+wbNo(r)+' — '+optLabel('type',r.type), '', RLM+t('wbShort')];
+  if(filename) L.push(RLM+t('wbFileLine')+' '+filename);
+  return L.join('\n');
+}
+
+function downloadBlob(blob, filename){
+  const a=h('a',{href:URL.createObjectURL(blob),download:filename,style:'display:none'});
+  document.body.append(a); a.click();
+  setTimeout(()=>{ try{ a.remove(); URL.revokeObjectURL(a.href); }catch(_){} },4000);
+}
+
+function showDownloaded(filename, r){
+  const bg=h('div',{class:'drawer-bg',onclick:e=>{ if(e.target===bg) bg.remove(); }});
+  bg.append(h('div',{class:'drawer'},
+    h('div',{style:'display:flex;justify-content:space-between;align-items:center'},h('h2',{},t('wbDownloadedTitle')),
+      h('button',{type:'button',class:'btn outline',onclick:()=>bg.remove()},t('close'))),
+    h('p',{class:'muted'},t('wbDownloadedBody')),
+    h('p',{},h('b',{},t('wbFileLine')+' '),h('span',{dir:'ltr',style:'unicode-bidi:embed'},filename)),
+    h('div',{style:'margin-top:12px'},h('button',{type:'button',class:'btn',style:'width:100%',onclick:()=>{
+      const b=shortBody(r,filename); bg.remove();
+      openComposer(mailTo(t('mailSubject')+' '+wbNo(r), b),'',b,true);
+    }},t('wbOpenMail')))));
+  document.body.append(bg);
+}
+
+function showBuildFail(r){
+  const bg=h('div',{class:'drawer-bg',onclick:e=>{ if(e.target===bg) bg.remove(); }});
+  bg.append(h('div',{class:'drawer'},
+    h('div',{style:'display:flex;justify-content:space-between;align-items:center'},h('h2',{},t('wbFailTitle')),
+      h('button',{type:'button',class:'btn outline',onclick:()=>bg.remove()},t('close'))),
+    h('p',{class:'muted'},t('wbFailBody')),
+    h('div',{style:'margin-top:12px'},h('button',{type:'button',class:'btn tonal',style:'width:100%',onclick:()=>{
+      const m=reportMail(r); bg.remove(); openComposer(mailTo(m.subject,m.body),m.subject,m.body);
+    }},t('wbSendText')))));
+  document.body.append(bg);
+}
+
+async function sendReportFile(r, btn){
+  const old=btn.textContent; btn.disabled=true; btn.textContent=t('wbPreparing');
+  let out;
+  try{ out=await buildReportFile(r); }
+  catch(e){ console.error(e); btn.disabled=false; btn.textContent=old; return showBuildFail(r); }
+  btn.disabled=false; btn.textContent=old;
+  const file=new File([out.blob], out.filename, {type:out.blob.type||XLSX_MIME});
+  let canShare=false;
+  try{ canShare=!!(navigator.canShare && navigator.canShare({files:[file]})); }catch(_){ canShare=false; }
+  if(canShare){
+    try{ await navigator.share({files:[file], title:t('wbTitle')+' '+wbNo(r), text:shortBody(r)}); return; }
+    catch(err){ if(err && err.name==='AbortError') return; }   // المستخدم قفل شاشة المشاركة
+  }
+  // بديل: نزّل الملف وافتح رسالة قصيرة
+  downloadBlob(file, out.filename);
+  const body=shortBody(r,out.filename);
+  openComposer(mailTo(t('mailSubject')+' '+wbNo(r), body),'',body,true);
+  showDownloaded(out.filename, r);
 }
 
 // ---------- drawer ----------
@@ -440,11 +642,11 @@ function openDrawer(r){
       ...kv(t('reporter'),r.reporter),...kv(t('source'),r.submitted_via==='web'?t('srcWeb'):t('srcApp')),...kv(t('desc'),r.description)),
     r.lat!=null&&r.lng!=null?h('p',{},h('a',{href:`https://maps.google.com/?q=${r.lat},${r.lng}`,target:'_blank',rel:'noopener'},'📍 '+t('map'))):null,
     h('div',{style:'margin:12px 0 4px'},
-      h('button',{type:'button',class:'btn tonal',style:'width:100%',onclick:()=>{ const m=reportMail(r); openComposer(mailTo(m.subject,m.body),m.subject,m.body); }},t('mailBtn')),
-      h('button',{type:'button',class:'btn outline',style:'width:100%;margin-top:8px',onclick:()=>{ const m=reportMail(r); openComposer(mailOutlook(m.subject,m.body),m.subject,m.body); }},t('mailOutlook')),
-      h('p',{class:'muted',style:'font-size:.85rem;margin:8px 0 0;text-align:center'},t('mailHint'))),
+      h('button',{type:'button',class:'btn tonal',style:'width:100%',onclick:e=>sendReportFile(r,e.currentTarget)},t('wbBtn')),
+      h('p',{class:'muted',style:'font-size:.85rem;margin:8px 0 0;text-align:center'},t('wbHint'))),
     h('div',{class:'field'},h('label',{},t('status')),st),h('div',{class:'field'},h('label',{},t('due')),due),h('div',{class:'field'},h('label',{},t('corrective')),ca),msg,err,save);
-  bg.append(d); document.body.append(bg); }
+  bg.append(d); document.body.append(bg);
+  try{ loadExcelJS().catch(()=>{}); }catch(_){} }
 
 (async()=>{ ECO.applyLang(); if(await restore()) start(); else renderLogin(); })();
 })();
