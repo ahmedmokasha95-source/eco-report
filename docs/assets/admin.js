@@ -1,6 +1,6 @@
 (function(){
 const {h,$,t,cfg} = ECO;
-const VERSION = '1.2.3';   // زوّد الرقم ده مع أي تعديل، وبيظهر في الفوتر
+const VERSION = '1.2.4';   // زوّد الرقم ده مع أي تعديل، وبيظهر في الفوتر
 const S = {user:null, factories:[], reports:[], tab:'dash',
   f:{factory:'',status:'',sev:'',type:'',location:'',month:'',overdue:false,q:''},
   exp:0, loadedAt:null, timer:null};
@@ -8,6 +8,8 @@ const logoutBtn = h('button',{class:'iconbtn hide',onclick:logout},'');
 logoutBtn.dataset.i='logout';
 document.getElementById('top').replaceWith(ECO.topbar([logoutBtn]));
 const root = document.getElementById('root');
+// motion layer is optional: if it did not load, the app behaves exactly as before
+const closePanel = bg => (window.ECO_MOTION ? ECO_MOTION.close(bg) : bg.remove());
 
 // ---------- auth ----------
 function saveSes(j){ S.exp=Date.now()+((j.expires_in||3600)*1000); ECO.token=j.access_token; S.refresh=j.refresh_token||S.refresh;
@@ -113,6 +115,7 @@ async function start(){
   render();
 }
 function countUp(el,val){
+  if(window.ECO_MOTION) return ECO_MOTION.number(el,val);
   if(!val){ el.textContent='0'; return; }
   let reduce=false; try{ reduce=matchMedia('(prefers-reduced-motion: reduce)').matches; }catch(_){}
   if(reduce){ el.textContent=String(val); return; }
@@ -332,6 +335,7 @@ function render(){
     h('p',{},t('publicLink')+': ',h('a',{href:pub,target:'_blank',rel:'noopener'},pub),' · v'+VERSION));
   root.append(h('div',{class:'wrap'},tabs,filtersBar(),activeFilters(),h('div',{class:'view'},S.tab==='dash'?renderDash(list):renderTable(list)),foot));
   ECO.applyLang();
+  if(window.ECO_MOTION) ECO_MOTION.enter(S.tab);
 }
 document.addEventListener('langchange',()=>{ if(S.user) render(); else renderLogin(); });
 
@@ -390,14 +394,14 @@ function copyText(text){
 }
 
 function showMailFallback(subject, body, copied){
-  const bg=h('div',{class:'drawer-bg',onclick:e=>{ if(e.target===bg) bg.remove(); }});
+  const bg=h('div',{class:'drawer-bg',onclick:e=>{ if(e.target===bg)closePanel(bg); }});
   const copyBtn=h('button',{class:'btn',style:'width:100%',onclick:()=>copyText(body).then(ok=>{
     copyBtn.textContent = ok ? t('mailCopyOk') : t('mailCopyFail');
     setTimeout(()=>{ copyBtn.textContent=t('mailCopy'); },2400);
   })},t('mailCopy'));
   bg.append(h('div',{class:'drawer'},
     h('div',{style:'display:flex;justify-content:space-between;align-items:center'},h('h2',{},t('mailFailTitle')),
-      h('button',{type:'button',class:'btn outline',onclick:()=>bg.remove()},t('close'))),
+      h('button',{type:'button',class:'btn outline',onclick:()=>closePanel(bg)},t('close'))),
     h('p',{class:'muted'},copied?t('mailFailCopied'):t('mailFailManual')),
     h('div',{class:'field'},h('label',{},t('mailSubjectLbl')),h('input',{readonly:true,value:subject})),
     h('div',{class:'field'},h('label',{},t('mailBodyLbl')),h('textarea',{readonly:true,style:'min-height:150px'},body)),
@@ -579,10 +583,10 @@ function downloadBlob(blob, filename){
 }
 
 function showDownloaded(filename, r){
-  const bg=h('div',{class:'drawer-bg',onclick:e=>{ if(e.target===bg) bg.remove(); }});
+  const bg=h('div',{class:'drawer-bg',onclick:e=>{ if(e.target===bg)closePanel(bg); }});
   bg.append(h('div',{class:'drawer'},
     h('div',{style:'display:flex;justify-content:space-between;align-items:center'},h('h2',{},t('wbDownloadedTitle')),
-      h('button',{type:'button',class:'btn outline',onclick:()=>bg.remove()},t('close'))),
+      h('button',{type:'button',class:'btn outline',onclick:()=>closePanel(bg)},t('close'))),
     h('p',{class:'muted'},t('wbDownloadedBody')),
     h('p',{},h('b',{},t('wbFileLine')+' '),h('span',{dir:'ltr',style:'unicode-bidi:embed'},filename)),
     h('div',{style:'margin-top:12px'},h('button',{type:'button',class:'btn',style:'width:100%',onclick:()=>{
@@ -593,10 +597,10 @@ function showDownloaded(filename, r){
 }
 
 function showBuildFail(r){
-  const bg=h('div',{class:'drawer-bg',onclick:e=>{ if(e.target===bg) bg.remove(); }});
+  const bg=h('div',{class:'drawer-bg',onclick:e=>{ if(e.target===bg)closePanel(bg); }});
   bg.append(h('div',{class:'drawer'},
     h('div',{style:'display:flex;justify-content:space-between;align-items:center'},h('h2',{},t('wbFailTitle')),
-      h('button',{type:'button',class:'btn outline',onclick:()=>bg.remove()},t('close'))),
+      h('button',{type:'button',class:'btn outline',onclick:()=>closePanel(bg)},t('close'))),
     h('p',{class:'muted'},t('wbFailBody')),
     h('div',{style:'margin-top:12px'},h('button',{type:'button',class:'btn tonal',style:'width:100%',onclick:()=>{
       const m=reportMail(r); bg.remove(); openComposer(mailTo(m.subject,m.body),m.subject,m.body);
@@ -605,11 +609,11 @@ function showBuildFail(r){
 }
 
 async function sendReportFile(r, btn){
-  const old=btn.textContent; btn.disabled=true; btn.textContent=t('wbPreparing');
+  const old=btn.textContent; btn.disabled=true; btn.dataset.busy='1'; btn.textContent=t('wbPreparing');
   let out;
   try{ out=await buildReportFile(r); }
-  catch(e){ console.error(e); btn.disabled=false; btn.textContent=old; return showBuildFail(r); }
-  btn.disabled=false; btn.textContent=old;
+  catch(e){ console.error(e); btn.disabled=false; delete btn.dataset.busy; btn.textContent=old; return showBuildFail(r); }
+  btn.disabled=false; delete btn.dataset.busy; btn.textContent=old;
   const file=new File([out.blob], out.filename, {type:out.blob.type||XLSX_MIME});
   let canShare=false;
   try{ canShare=!!(navigator.canShare && navigator.canShare({files:[file]})); }catch(_){ canShare=false; }
@@ -629,7 +633,7 @@ function openDrawer(r){
   const st=h('select',{},...ECO.opts.statuses.map(o=>h('option',{value:o.en,selected:r.status===o.en},ECO.lang==='en'?o.en:o.ar)));
   const ca=h('textarea',{},r.corrective_action||''); const due=h('input',{type:'date',value:r.due_date?String(r.due_date).slice(0,10):''});
   const msg=h('div',{class:'msg ok hide'},t('saved')); const err=h('div',{class:'msg err hide'},t('sendFail'));
-  const bg=h('div',{class:'drawer-bg',onclick:e=>{if(e.target===bg)bg.remove();}});
+  const bg=h('div',{class:'drawer-bg',onclick:e=>{if(e.target===bg)closePanel(bg);}});
   const kv=(k,v)=>[h('b',{},k),h('span',{},v==null||v===''?'-':v)];
   const jump=h('div',{class:'chips'});
   const jumpTo=(label,patch)=>{ const b=h('button',{type:'button',class:'chip',onclick:()=>{bg.remove();drill(patch);}},label+' ›'); jump.append(b); };
@@ -643,7 +647,7 @@ function openDrawer(r){
     const res=await ECO.rest('/rest/v1/reports?id=eq.'+encodeURIComponent(r.id),{method:'PATCH',headers:{'Content-Type':'application/json',Prefer:'return=minimal'},body:JSON.stringify(body)});
     save.disabled=false; if(res.ok){ Object.assign(r,body); msg.classList.remove('hide'); render(); } else err.classList.remove('hide'); }},t('save'));
   const d=h('div',{class:'drawer'},
-    h('div',{style:'display:flex;justify-content:space-between;align-items:center'},h('h2',{},(r.factory_no?'#'+r.factory_no+' ':'')+optLabel('type',r.type)),h('button',{type:'button',class:'btn outline',onclick:()=>bg.remove()},t('close'))),
+    h('div',{style:'display:flex;justify-content:space-between;align-items:center'},h('h2',{},(r.factory_no?'#'+r.factory_no+' ':'')+optLabel('type',r.type)),h('button',{type:'button',class:'btn outline',onclick:()=>closePanel(bg)},t('close'))),
     r.image_url?h('div',{},h('b',{},t('before')),h('img',{class:'big',src:r.image_url,alt:''})):null,
     r.closed_image_url?h('div',{},h('b',{},t('after')),h('img',{class:'big',src:r.closed_image_url,alt:''})):null,
     jump.childNodes.length?h('div',{class:'field'},h('span',{class:'lbl'},t('jumpTo')),jump):null,
@@ -655,8 +659,8 @@ function openDrawer(r){
       h('button',{type:'button',class:'btn tonal',style:'width:100%',onclick:e=>sendReportFile(r,e.currentTarget)},t('wbBtn')),
       h('p',{class:'muted',style:'font-size:.85rem;margin:8px 0 0;text-align:center'},t('wbHint'))),
     h('div',{class:'field'},h('label',{},t('status')),st),h('div',{class:'field'},h('label',{},t('due')),due),h('div',{class:'field'},h('label',{},t('corrective')),ca),msg,err,save);
-  bg.append(d); document.body.append(bg);
+  bg.append(d); document.body.append(bg); if(window.ECO_MOTION) ECO_MOTION.panel(bg);
   try{ loadExcelJS().catch(()=>{}); }catch(_){} }
 
-(async()=>{ ECO.applyLang(); if(await restore()) start(); else renderLogin(); })();
+(async()=>{ if(window.__motionReady) await window.__motionReady; ECO.applyLang(); if(await restore()) start(); else renderLogin(); })();
 })();
