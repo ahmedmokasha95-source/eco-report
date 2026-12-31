@@ -2062,6 +2062,8 @@ class ReportsTab extends StatelessWidget {
                     itemCount: filtered.length,
                     itemBuilder: (_, i) => StaggerIn(
                       index: i,
+                      rise: 20,
+                      scaleFrom: 0.97,
                       child: AppSettings.instance.cardStyle == 1
                           ? _LargeCard(
                               r: filtered[i],
@@ -2693,7 +2695,7 @@ class _SettingsTabState extends State<SettingsTab> {
           _section(tr('عن التطبيق'), Icons.info_outline, [
             Text(tr('رصد المخالفات البيئية')),
             SizedBox(height: 4),
-            Text(tr('الإصدار 2.0.0'),
+            Text('v$kAppVersion',
                 style: TextStyle(color: Colors.grey, fontSize: 12)),
           ]),
           const SizedBox(height: 20),

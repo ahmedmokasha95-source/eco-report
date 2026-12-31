@@ -8,16 +8,16 @@ class Motion {
   const Motion._();
 
   /// لمسة صغيرة: ضغط الزرار وتغيير حالة بسيط.
-  static const Duration d1 = Duration(milliseconds: 120);
+  static const Duration d1 = Duration(milliseconds: 90);
 
   /// دخول عنصر صغير: كارت أو سطر أو شارة.
-  static const Duration d2 = Duration(milliseconds: 200);
+  static const Duration d2 = Duration(milliseconds: 320);
 
   /// شيت أو صفحة بتتحرك.
   static const Duration d3 = Duration(milliseconds: 300);
 
   /// الأرقام بس، من القيمة القديمة للجديدة.
-  static const Duration d4 = Duration(milliseconds: 520);
+  static const Duration d4 = Duration(milliseconds: 1000);
 
   /// منحنيات: قياسي، دخول، خروج، وذيل طويل للأرقام.
   static const Curve standard = Cubic(0.2, 0, 0, 1);
@@ -26,8 +26,8 @@ class Motion {
   static const Curve out = Cubic(0.16, 1, 0.3, 1);
 
   /// 26 مللي بين العنصر والتاني، وبعد تاسع عنصر بيبدأوا مع بعض.
-  static const int staggerStep = 26;
-  static const int staggerMax = 9;
+  static const int staggerStep = 55;
+  static const int staggerMax = 8;
 
   /// لما المستخدم يطلب تقليل الحركة من إعدادات النظام.
   static bool calm(BuildContext context) =>
@@ -66,7 +66,7 @@ class _PressableState extends State<Pressable> {
       onPointerUp: (_) => _set(false),
       onPointerCancel: (_) => _set(false),
       child: AnimatedScale(
-        scale: _down && !calm ? 0.965 : 1,
+        scale: _down && !calm ? 0.94 : 1,
         duration: Motion.d1,
         curve: Motion.standard,
         child: widget.child,
@@ -79,7 +79,15 @@ class _PressableState extends State<Pressable> {
 class StaggerIn extends StatefulWidget {
   final Widget child;
   final int index;
-  const StaggerIn({super.key, required this.child, this.index = 0});
+  final double rise;
+  final double scaleFrom;
+  const StaggerIn({
+    super.key,
+    required this.child,
+    this.index = 0,
+    this.rise = 14,
+    this.scaleFrom = 1,
+  });
 
   @override
   State<StaggerIn> createState() => _StaggerInState();
@@ -89,11 +97,6 @@ class _StaggerInState extends State<StaggerIn>
     with SingleTickerProviderStateMixin {
   late final AnimationController _c =
       AnimationController(vsync: this, duration: Motion.d2);
-  late final Animation<double> _fade =
-      CurvedAnimation(parent: _c, curve: Motion.enter);
-  late final Animation<Offset> _slide =
-      Tween<Offset>(begin: const Offset(0, 0.06), end: Offset.zero)
-          .animate(_fade);
   Timer? _timer;
   bool _started = false;
 
@@ -125,9 +128,25 @@ class _StaggerInState extends State<StaggerIn>
 
   @override
   Widget build(BuildContext context) {
-    return FadeTransition(
-      opacity: _fade,
-      child: SlideTransition(position: _slide, child: widget.child),
+    return AnimatedBuilder(
+      animation: _c,
+      builder: (context, child) {
+        final t = Motion.enter.transform(_c.value);
+        final moved = Transform.translate(
+          offset: Offset(0, (1 - t) * widget.rise),
+          child: child,
+        );
+        return Opacity(
+          opacity: t,
+          child: widget.scaleFrom == 1
+              ? moved
+              : Transform.scale(
+                  scale: widget.scaleFrom + (1 - widget.scaleFrom) * t,
+                  child: moved,
+                ),
+        );
+      },
+      child: widget.child,
     );
   }
 }
@@ -154,7 +173,7 @@ class MotionPageTransitionsBuilder extends PageTransitionsBuilder {
       opacity: curved,
       child: SlideTransition(
         position: Tween<Offset>(
-          begin: const Offset(0, 0.035),
+          begin: const Offset(0, 0.05),
           end: Offset.zero,
         ).animate(curved),
         child: child,

@@ -16,6 +16,9 @@ class _AdminShellState extends State<AdminShell>
       AnimationController(vsync: this, duration: Motion.d2, value: 1);
   late final Animation<double> _tabOpacity =
       CurvedAnimation(parent: _tabFade, curve: Motion.enter);
+  late final Animation<Offset> _tabSlide =
+      Tween<Offset>(begin: const Offset(0, 0.03), end: Offset.zero)
+          .animate(_tabOpacity);
   bool _loading = true;
   bool _syncing = false;
   List<Report> _reports = [];
@@ -199,7 +202,9 @@ class _AdminShellState extends State<AdminShell>
     return Scaffold(
       body: _loading
           ? const Center(child: CircularProgressIndicator())
-          : FadeTransition(
+          : SlideTransition(
+              position: _tabSlide,
+              child: FadeTransition(
               opacity: _tabOpacity,
               child: IndexedStack(
               index: _tab,
@@ -223,6 +228,7 @@ class _AdminShellState extends State<AdminShell>
                 ),
               ],
               ),
+            ),
             ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _tab,
@@ -425,6 +431,8 @@ class _AdminDashboard extends StatelessWidget {
                     for (var i = 0; i < factories.length; i++)
                       StaggerIn(
                         index: i,
+                        rise: 20,
+                        scaleFrom: 0.97,
                         child: _FactoryCard(
                           factory: factories[i],
                           counts: _countsOf(reports
@@ -440,6 +448,8 @@ class _AdminDashboard extends StatelessWidget {
                       for (var i = 0; i < shown.length; i++)
                         StaggerIn(
                           index: factories.length + i,
+                          rise: 20,
+                          scaleFrom: 0.97,
                           child: _ReportCard(
                               r: shown[i], onTap: () => onOpenReport(shown[i])),
                         ),
