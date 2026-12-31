@@ -9,8 +9,13 @@ class AdminShell extends StatefulWidget {
   State<AdminShell> createState() => _AdminShellState();
 }
 
-class _AdminShellState extends State<AdminShell> {
+class _AdminShellState extends State<AdminShell>
+    with SingleTickerProviderStateMixin {
   int _tab = 0;
+  late final AnimationController _tabFade =
+      AnimationController(vsync: this, duration: Motion.d2, value: 1);
+  late final Animation<double> _tabOpacity =
+      CurvedAnimation(parent: _tabFade, curve: Motion.enter);
   bool _loading = true;
   bool _syncing = false;
   List<Report> _reports = [];
@@ -28,6 +33,7 @@ class _AdminShellState extends State<AdminShell> {
   @override
   void dispose() {
     _timer?.cancel();
+    _tabFade.dispose();
     super.dispose();
   }
 
@@ -119,6 +125,7 @@ class _AdminShellState extends State<AdminShell> {
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
+      sheetAnimationStyle: motionSheetStyle(context),
       builder: (ctx) => SafeArea(
         child: ConstrainedBox(
           constraints: BoxConstraints(
@@ -192,7 +199,9 @@ class _AdminShellState extends State<AdminShell> {
     return Scaffold(
       body: _loading
           ? const Center(child: CircularProgressIndicator())
-          : IndexedStack(
+          : FadeTransition(
+              opacity: _tabOpacity,
+              child: IndexedStack(
               index: _tab,
               children: [
                 _AdminDashboard(
@@ -213,10 +222,14 @@ class _AdminShellState extends State<AdminShell> {
                   onSyncNow: () => _syncNow(silent: false),
                 ),
               ],
+              ),
             ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _tab,
-        onDestinationSelected: (i) => setState(() => _tab = i),
+        onDestinationSelected: (i) {
+          setState(() => _tab = i);
+          if (!Motion.calm(context)) _tabFade.forward(from: 0);
+        },
         destinations: [
           NavigationDestination(
             icon: Icon(Icons.dashboard_outlined),
@@ -254,15 +267,19 @@ class _AdminShellState extends State<AdminShell> {
 class _CountUp extends StatelessWidget {
   final int value;
   final TextStyle? style;
-  const _CountUp(this.value, {this.style});
+  final String suffix;
+  const _CountUp(this.value, {this.style, this.suffix = ''});
 
   @override
   Widget build(BuildContext context) {
+    if (Motion.calm(context)) {
+      return Text('$value$suffix', style: style);
+    }
     return TweenAnimationBuilder<double>(
       tween: Tween<double>(begin: 0, end: value.toDouble()),
-      duration: const Duration(milliseconds: 900),
-      curve: Curves.easeOutCubic,
-      builder: (context, v, _) => Text('${v.round()}', style: style),
+      duration: Motion.d4,
+      curve: Motion.out,
+      builder: (context, v, _) => Text('${v.round()}$suffix', style: style),
     );
   }
 }
@@ -313,6 +330,7 @@ class _AdminDashboard extends StatelessWidget {
     final all = _countsOf(reports);
     final recent = [...reports]
       ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    final shown = recent.take(5).toList();
 
     return ListenableBuilder(
       listenable: FactoryStore.instance,
@@ -342,22 +360,44 @@ class _AdminDashboard extends StatelessWidget {
                     child: Row(
                       children: [
                         Expanded(
-                            child: _KpiTile(tr('مفتوح'), all.open,
-                                statusColor('Open'), Icons.error_outline)),
+                            child: StaggerIn(
+                                index: 0,
+                                child: Pressable(
+                                    child: _KpiTile(
+                                        tr('مفتوح'),
+                                        all.open,
+                                        statusColor('Open'),
+                                        Icons.error_outline)))),
                         const SizedBox(width: 8),
                         Expanded(
-                            child: _KpiTile(tr('جاري'), all.prog,
-                                statusColor('In progress'),
-                                Icons.timelapse)),
+                            child: StaggerIn(
+                                index: 1,
+                                child: Pressable(
+                                    child: _KpiTile(
+                                        tr('جاري'),
+                                        all.prog,
+                                        statusColor('In progress'),
+                                        Icons.timelapse)))),
                         const SizedBox(width: 8),
                         Expanded(
-                            child: _KpiTile(tr('مغلق'), all.closed,
-                                statusColor('Closed'),
-                                Icons.check_circle_outline)),
+                            child: StaggerIn(
+                                index: 2,
+                                child: Pressable(
+                                    child: _KpiTile(
+                                        tr('مغلق'),
+                                        all.closed,
+                                        statusColor('Closed'),
+                                        Icons.check_circle_outline)))),
                         const SizedBox(width: 8),
                         Expanded(
-                            child: _KpiTile(tr('متأخر'), all.overdue,
-                                const Color(0xFF90A4AE), Icons.schedule)),
+                            child: StaggerIn(
+                                index: 3,
+                                child: Pressable(
+                                    child: _KpiTile(
+                                        tr('متأخر'),
+                                        all.overdue,
+                                        const Color(0xFF90A4AE),
+                                        Icons.schedule)))),
                       ],
                     ),
                   ),
@@ -382,20 +422,27 @@ class _AdminDashboard extends StatelessWidget {
                           textAlign: TextAlign.center,
                         ),
                       ),
-                    for (final f in factories)
-                      _FactoryCard(
-                        factory: f,
-                        counts: _countsOf(
-                            reports.where((r) => r.factoryId == f.id)),
-                        onTap: () => onOpenFactory(f),
+                    for (var i = 0; i < factories.length; i++)
+                      StaggerIn(
+                        index: i,
+                        child: _FactoryCard(
+                          factory: factories[i],
+                          counts: _countsOf(reports
+                              .where((r) => r.factoryId == factories[i].id)),
+                          onTap: () => onOpenFactory(factories[i]),
+                        ),
                       ),
                     if (recent.isNotEmpty) ...[
                       const SizedBox(height: 14),
                       Text(tr('أحدث البلاغات'),
                           style: Theme.of(context).textTheme.titleMedium),
                       const SizedBox(height: 4),
-                      for (final r in recent.take(5))
-                        _ReportCard(r: r, onTap: () => onOpenReport(r)),
+                      for (var i = 0; i < shown.length; i++)
+                        StaggerIn(
+                          index: factories.length + i,
+                          child: _ReportCard(
+                              r: shown[i], onTap: () => onOpenReport(shown[i])),
+                        ),
                     ],
                   ],
                 ),
@@ -628,7 +675,8 @@ class _GlassHeader extends StatelessWidget {
                       ),
                       child: Column(
                         children: [
-                          Text('$rate%',
+                          _CountUp(rate,
+                              suffix: '%',
                               style: TextStyle(
                                   color: fg,
                                   fontSize: 20,
@@ -721,8 +769,8 @@ class _FactoryCard extends StatelessWidget {
               const SizedBox(width: 10),
               TweenAnimationBuilder<double>(
                 tween: Tween<double>(begin: 0, end: rate),
-                duration: const Duration(milliseconds: 900),
-                curve: Curves.easeOutCubic,
+                duration: Motion.d4,
+                curve: Motion.out,
                 builder: (context, v, _) => SizedBox(
                   width: 54,
                   height: 54,

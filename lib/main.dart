@@ -29,6 +29,7 @@ part 'admin.dart';
 part 'l10n.dart';
 part 'biometric.dart';
 part 'analytics.dart';
+part 'motion.dart';
 part 'earth.dart';
 
 Future<void> main() async {
@@ -1610,6 +1611,12 @@ ThemeData _buildTheme(Color seed, Brightness brightness) {
   return ThemeData(
     useMaterial3: true,
     colorScheme: ColorScheme.fromSeed(seedColor: seed, brightness: brightness),
+    // كل انتقالات الصفحات بنفس الحركة، مش كل شاشة بمزاجها
+    pageTransitionsTheme: const PageTransitionsTheme(
+      builders: {
+        TargetPlatform.android: MotionPageTransitionsBuilder(),
+      },
+    ),
   );
 }
 
@@ -2053,15 +2060,18 @@ class ReportsTab extends StatelessWidget {
                     physics: const AlwaysScrollableScrollPhysics(),
                     padding: const EdgeInsets.only(bottom: 96),
                     itemCount: filtered.length,
-                    itemBuilder: (_, i) => AppSettings.instance.cardStyle == 1
-                        ? _LargeCard(
-                            r: filtered[i],
-                            onTap: () => onOpen(filtered[i]),
-                          )
-                        : _ReportCard(
-                            r: filtered[i],
-                            onTap: () => onOpen(filtered[i]),
-                          ),
+                    itemBuilder: (_, i) => StaggerIn(
+                      index: i,
+                      child: AppSettings.instance.cardStyle == 1
+                          ? _LargeCard(
+                              r: filtered[i],
+                              onTap: () => onOpen(filtered[i]),
+                            )
+                          : _ReportCard(
+                              r: filtered[i],
+                              onTap: () => onOpen(filtered[i]),
+                            ),
+                    ),
                   ),
                 ),
         ),

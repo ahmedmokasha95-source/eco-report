@@ -1,0 +1,178 @@
+part of 'main.dart';
+
+// ═════════════════════════ الحركة ═════════════════════════
+// مجموعة واحدة من المدد والمنحنيات مستخدمة في كل التطبيق.
+// الشكل وقت السكون ما اتغيرش: اللي اتظبط هو التوقيت والاستجابة بس.
+
+class Motion {
+  const Motion._();
+
+  /// لمسة صغيرة: ضغط الزرار وتغيير حالة بسيط.
+  static const Duration d1 = Duration(milliseconds: 120);
+
+  /// دخول عنصر صغير: كارت أو سطر أو شارة.
+  static const Duration d2 = Duration(milliseconds: 200);
+
+  /// شيت أو صفحة بتتحرك.
+  static const Duration d3 = Duration(milliseconds: 300);
+
+  /// الأرقام بس، من القيمة القديمة للجديدة.
+  static const Duration d4 = Duration(milliseconds: 520);
+
+  /// منحنيات: قياسي، دخول، خروج، وذيل طويل للأرقام.
+  static const Curve standard = Cubic(0.2, 0, 0, 1);
+  static const Curve enter = Cubic(0.05, 0.7, 0.1, 1);
+  static const Curve exit = Cubic(0.32, 0, 0.78, 0.12);
+  static const Curve out = Cubic(0.16, 1, 0.3, 1);
+
+  /// 26 مللي بين العنصر والتاني، وبعد تاسع عنصر بيبدأوا مع بعض.
+  static const int staggerStep = 26;
+  static const int staggerMax = 9;
+
+  /// لما المستخدم يطلب تقليل الحركة من إعدادات النظام.
+  static bool calm(BuildContext context) =>
+      MediaQuery.maybeOf(context)?.disableAnimations ?? false;
+
+  static int delayFor(int index) {
+    final i = index < 0 ? 0 : (index > staggerMax ? staggerMax : index);
+    return i * staggerStep;
+  }
+}
+
+/// ضغط: العنصر بيصغر شوية تحت الصباع، واللمسة بتفضل لعنصر نفسه.
+class Pressable extends StatefulWidget {
+  final Widget child;
+  const Pressable({super.key, required this.child});
+
+  @override
+  State<Pressable> createState() => _PressableState();
+}
+
+class _PressableState extends State<Pressable> {
+  bool _down = false;
+
+  void _set(bool v) {
+    if (_down == v) return;
+    setState(() => _down = v);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final calm = Motion.calm(context);
+    return Listener(
+      onPointerDown: (_) {
+        if (!calm) _set(true);
+      },
+      onPointerUp: (_) => _set(false),
+      onPointerCancel: (_) => _set(false),
+      child: AnimatedScale(
+        scale: _down && !calm ? 0.965 : 1,
+        duration: Motion.d1,
+        curve: Motion.standard,
+        child: widget.child,
+      ),
+    );
+  }
+}
+
+/// دخول: صعود بسيط مع ظهور، متأخر حسب ترتيب العنصر وبسقف.
+class StaggerIn extends StatefulWidget {
+  final Widget child;
+  final int index;
+  const StaggerIn({super.key, required this.child, this.index = 0});
+
+  @override
+  State<StaggerIn> createState() => _StaggerInState();
+}
+
+class _StaggerInState extends State<StaggerIn>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _c =
+      AnimationController(vsync: this, duration: Motion.d2);
+  late final Animation<double> _fade =
+      CurvedAnimation(parent: _c, curve: Motion.enter);
+  late final Animation<Offset> _slide =
+      Tween<Offset>(begin: const Offset(0, 0.06), end: Offset.zero)
+          .animate(_fade);
+  Timer? _timer;
+  bool _started = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_started) return;
+    _started = true;
+    if (Motion.calm(context)) {
+      _c.value = 1;
+      return;
+    }
+    final ms = Motion.delayFor(widget.index);
+    if (ms == 0) {
+      _c.forward();
+    } else {
+      _timer = Timer(Duration(milliseconds: ms), () {
+        if (mounted) _c.forward();
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FadeTransition(
+      opacity: _fade,
+      child: SlideTransition(position: _slide, child: widget.child),
+    );
+  }
+}
+
+/// انتقال الصفحات: نفس منحنى الدخول، وبيحترم تقليل الحركة.
+class MotionPageTransitionsBuilder extends PageTransitionsBuilder {
+  const MotionPageTransitionsBuilder();
+
+  @override
+  Widget buildTransitions<T>(
+    PageRoute<T> route,
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) {
+    if (Motion.calm(context)) return child;
+    final curved = CurvedAnimation(
+      parent: animation,
+      curve: Motion.enter,
+      reverseCurve: Motion.exit,
+    );
+    return FadeTransition(
+      opacity: curved,
+      child: SlideTransition(
+        position: Tween<Offset>(
+          begin: const Offset(0, 0.035),
+          end: Offset.zero,
+        ).animate(curved),
+        child: child,
+      ),
+    );
+  }
+}
+
+/// ستايل موحّد للشيت اللي بيطلع من تحت.
+AnimationStyle motionSheetStyle(BuildContext context) {
+  if (Motion.calm(context)) {
+    return const AnimationStyle(
+        duration: Duration.zero, reverseDuration: Duration.zero);
+  }
+  return const AnimationStyle(
+    duration: Motion.d3,
+    reverseDuration: Motion.d1,
+    curve: Motion.enter,
+    reverseCurve: Motion.exit,
+  );
+}
