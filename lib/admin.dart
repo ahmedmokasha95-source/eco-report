@@ -124,11 +124,10 @@ class _AdminShellState extends State<AdminShell>
 
   void _showFresh() {
     final list = _fresh;
-    showModalBottomSheet<void>(
+    showMotionSheet<void>(
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
-      sheetAnimationStyle: motionSheetStyle(context),
       builder: (ctx) => SafeArea(
         child: ConstrainedBox(
           constraints: BoxConstraints(
@@ -166,26 +165,32 @@ class _AdminShellState extends State<AdminShell>
                   shrinkWrap: true,
                   children: [
                     for (final r in list)
-                      ListTile(
-                        leading: SizedBox(
-                          width: 52,
-                          height: 52,
-                          child: ClipRRect(
-                            borderRadius: BorderRadius.circular(10),
-                            child: _Photo(r.imagePath),
+                      StaggerIn(
+                        index: list.indexOf(r),
+                        rise: 12,
+                        child: Pressable(
+                          child: ListTile(
+                            leading: SizedBox(
+                              width: 52,
+                              height: 52,
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(10),
+                                child: _Photo(r.imagePath),
+                              ),
+                            ),
+                            title: Text(
+                                '${FactoryStore.instance.nameOf(r.factoryId)} • ${noLabel(r)}'),
+                            subtitle: Text(
+                              '${OptionStore.ar('location', r.location)} • ${r.reporter.isEmpty ? '—' : r.reporter}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            onTap: () {
+                              Navigator.pop(ctx);
+                              _openReport(r);
+                            },
                           ),
                         ),
-                        title: Text(
-                            '${FactoryStore.instance.nameOf(r.factoryId)} • ${noLabel(r)}'),
-                        subtitle: Text(
-                          '${OptionStore.ar('location', r.location)} • ${r.reporter.isEmpty ? '—' : r.reporter}',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        onTap: () {
-                          Navigator.pop(ctx);
-                          _openReport(r);
-                        },
                       ),
                   ],
                 ),

@@ -472,19 +472,31 @@ InputDecoration deco(String label, {String? hint, IconData? icon}) {
 }
 
 Future<XFile?> pickPhoto(BuildContext context) async {
-  final source = await showModalBottomSheet<ImageSource>(
+  final source = await showMotionSheet<ImageSource>(
     context: context,
     builder: (ctx) => SafeArea(
-      child: Wrap(children: [
-        ListTile(
-          leading: const Icon(Icons.photo_camera),
-          title: Text(tr('تصوير بالكاميرا')),
-          onTap: () => Navigator.pop(ctx, ImageSource.camera),
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        StaggerIn(
+          index: 0,
+          rise: 10,
+          child: Pressable(
+            child: ListTile(
+              leading: const Icon(Icons.photo_camera),
+              title: Text(tr('تصوير بالكاميرا')),
+              onTap: () => Navigator.pop(ctx, ImageSource.camera),
+            ),
+          ),
         ),
-        ListTile(
-          leading: const Icon(Icons.photo_library),
-          title: Text(tr('اختيار من المعرض')),
-          onTap: () => Navigator.pop(ctx, ImageSource.gallery),
+        StaggerIn(
+          index: 1,
+          rise: 10,
+          child: Pressable(
+            child: ListTile(
+              leading: const Icon(Icons.photo_library),
+              title: Text(tr('اختيار من المعرض')),
+              onTap: () => Navigator.pop(ctx, ImageSource.gallery),
+            ),
+          ),
         ),
       ]),
     ),
@@ -929,7 +941,7 @@ class PickerField extends StatelessWidget {
   });
 
   Future<void> _open(BuildContext context) async {
-    final result = await showModalBottomSheet<String>(
+    final result = await showMotionSheet<String>(
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
@@ -979,6 +991,38 @@ class _PickerSheet extends StatelessWidget {
   Widget build(BuildContext context) {
     final options = OptionStore.list(kind);
     final maxH = MediaQuery.of(context).size.height * 0.7;
+    var i = 0;
+    Widget row(Widget t) =>
+        StaggerIn(index: i++, rise: 10, child: Pressable(child: t));
+    final tiles = <Widget>[
+      if (clearLabel != null)
+        row(ListTile(
+          leading: const Icon(Icons.clear),
+          title: Text(clearLabel!),
+          onTap: () => Navigator.pop(context, _clearToken),
+        )),
+      for (final o in options)
+        row(ListTile(
+          title: Text(o.label),
+          trailing: o.en == value
+              ? const Icon(Icons.check, color: Colors.green)
+              : null,
+          onTap: () => Navigator.pop(context, o.en),
+        )),
+      if (allowAdd)
+        row(ListTile(
+          leading: const Icon(Icons.add_circle_outline),
+          title: Text(tr('إضافة خيار جديد')),
+          onTap: () async {
+            final text = await askText(context, tr('خيار جديد'));
+            if (text == null) return;
+            final added = await OptionStore.add(kind, text);
+            if (added != null && context.mounted) {
+              Navigator.pop(context, added);
+            }
+          },
+        )),
+    ];
     return SafeArea(
       child: ConstrainedBox(
         constraints: BoxConstraints(maxHeight: maxH),
@@ -991,38 +1035,7 @@ class _PickerSheet extends StatelessWidget {
                   style: Theme.of(context).textTheme.titleMedium),
             ),
             Flexible(
-              child: ListView(
-                shrinkWrap: true,
-                children: [
-                  if (clearLabel != null)
-                    ListTile(
-                      leading: const Icon(Icons.clear),
-                      title: Text(clearLabel!),
-                      onTap: () => Navigator.pop(context, _clearToken),
-                    ),
-                  for (final o in options)
-                    ListTile(
-                      title: Text(o.label),
-                      trailing: o.en == value
-                          ? const Icon(Icons.check, color: Colors.green)
-                          : null,
-                      onTap: () => Navigator.pop(context, o.en),
-                    ),
-                  if (allowAdd)
-                    ListTile(
-                      leading: const Icon(Icons.add_circle_outline),
-                      title: Text(tr('إضافة خيار جديد')),
-                      onTap: () async {
-                        final text = await askText(context, tr('خيار جديد'));
-                        if (text == null) return;
-                        final added = await OptionStore.add(kind, text);
-                        if (added != null && context.mounted) {
-                          Navigator.pop(context, added);
-                        }
-                      },
-                    ),
-                ],
-              ),
+              child: ListView(shrinkWrap: true, children: tiles),
             ),
           ],
         ),
@@ -1726,7 +1739,7 @@ class _AppShellState extends State<AppShell> {
   }
 
   Future<void> _openFilter() async {
-    final res = await showModalBottomSheet<FilterResult>(
+    final res = await showMotionSheet<FilterResult>(
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
@@ -1836,44 +1849,64 @@ class _FilterSheetState extends State<_FilterSheet> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            PickerField(
-              label: tr('نوع المخالفة'),
-              icon: Icons.category_outlined,
-              kind: 'type',
-              value: _type,
-              allowAdd: false,
-              clearLabel: tr('الكل'),
-              onChanged: (v) => setState(() => _type = v),
+            StaggerIn(
+              index: 0,
+              rise: 12,
+              child: Pressable(
+                child: PickerField(
+                  label: tr('نوع المخالفة'),
+                  icon: Icons.category_outlined,
+                  kind: 'type',
+                  value: _type,
+                  allowAdd: false,
+                  clearLabel: tr('الكل'),
+                  onChanged: (v) => setState(() => _type = v),
+                ),
+              ),
             ),
             const SizedBox(height: 12),
-            PickerField(
-              label: tr('المكان'),
-              icon: Icons.place_outlined,
-              kind: 'location',
-              value: _location,
-              allowAdd: false,
-              clearLabel: tr('الكل'),
-              onChanged: (v) => setState(() => _location = v),
+            StaggerIn(
+              index: 1,
+              rise: 12,
+              child: Pressable(
+                child: PickerField(
+                  label: tr('المكان'),
+                  icon: Icons.place_outlined,
+                  kind: 'location',
+                  value: _location,
+                  allowAdd: false,
+                  clearLabel: tr('الكل'),
+                  onChanged: (v) => setState(() => _location = v),
+                ),
+              ),
             ),
             const SizedBox(height: 16),
-            Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton(
-                    onPressed: () =>
-                        Navigator.pop(context, const FilterResult(null, null)),
-                    child: Text(tr('مسح الفلتر')),
+            StaggerIn(
+              index: 2,
+              rise: 12,
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Pressable(
+                      child: OutlinedButton(
+                        onPressed: () => Navigator.pop(
+                            context, const FilterResult(null, null)),
+                        child: Text(tr('مسح الفلتر')),
+                      ),
+                    ),
                   ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: FilledButton(
-                    onPressed: () =>
-                        Navigator.pop(context, FilterResult(_type, _location)),
-                    child: Text(tr('تطبيق')),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Pressable(
+                      child: FilledButton(
+                        onPressed: () => Navigator.pop(
+                            context, FilterResult(_type, _location)),
+                        child: Text(tr('تطبيق')),
+                      ),
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ],
         ),
@@ -2713,7 +2746,7 @@ class MapTab extends StatelessWidget {
   const MapTab({super.key, required this.reports, required this.onOpen});
 
   void _preview(BuildContext context, Report r) {
-    showModalBottomSheet(
+    showMotionSheet<void>(
       context: context,
       builder: (_) => SafeArea(
         child: Padding(
@@ -2888,6 +2921,10 @@ class _NewReportScreenState extends State<NewReportScreen> {
   bool _saving = false;
   String? _locationError;
 
+  final _photoShake = GlobalKey<ShakeBoxState>();
+  final _locationShake = GlobalKey<ShakeBoxState>();
+  final _typeShake = GlobalKey<ShakeBoxState>();
+
   @override
   void initState() {
     super.initState();
@@ -2970,14 +3007,17 @@ class _NewReportScreenState extends State<NewReportScreen> {
 
   Future<void> _save() async {
     if (_photo == null) {
+      _photoShake.currentState?.shake();
       snack(context, tr('لازم تضيف صورة للمخالفة'));
       return;
     }
     if (_location == null) {
+      _locationShake.currentState?.shake();
       snack(context, tr('اختار المكان'));
       return;
     }
     if (_type == null) {
+      _typeShake.currentState?.shake();
       snack(context, tr('اختار نوع المخالفة'));
       return;
     }
@@ -3033,191 +3073,262 @@ class _NewReportScreenState extends State<NewReportScreen> {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          GestureDetector(
-            onTap: _choosePhoto,
-            child: Container(
-              height: 220,
-              decoration: BoxDecoration(
-                color: Theme.of(context).colorScheme.surfaceContainerHighest,
-                borderRadius: BorderRadius.circular(18),
-                border: Border.all(
-                    color: Theme.of(context).colorScheme.primary.withAlpha(110),
-                    width: 2),
+          StaggerIn(
+            index: 0,
+            rise: 16,
+            child: ShakeBox(
+              key: _photoShake,
+              child: Pressable(
+                child: GestureDetector(
+                  onTap: _choosePhoto,
+                  child: Container(
+                    height: 220,
+                    decoration: BoxDecoration(
+                      color: Theme.of(context).colorScheme.surfaceContainerHighest,
+                      borderRadius: BorderRadius.circular(18),
+                      border: Border.all(
+                          color: Theme.of(context)
+                              .colorScheme
+                              .primary
+                              .withAlpha(110),
+                          width: 2),
+                    ),
+                    clipBehavior: Clip.antiAlias,
+                    child: _photo == null
+                        ? Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Icon(Icons.add_a_photo,
+                                  size: 48, color: Colors.green),
+                              SizedBox(height: 8),
+                              Text(tr('اضغط لإضافة صورة المخالفة *')),
+                            ],
+                          )
+                        : Image.file(File(_photo!.path),
+                            fit: BoxFit.cover, width: double.infinity),
+                  ),
+                ),
               ),
-              clipBehavior: Clip.antiAlias,
-              child: _photo == null
-                  ? Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(Icons.add_a_photo, size: 48, color: Colors.green),
-                        SizedBox(height: 8),
-                        Text(tr('اضغط لإضافة صورة المخالفة *')),
-                      ],
-                    )
-                  : Image.file(File(_photo!.path),
-                      fit: BoxFit.cover, width: double.infinity),
             ),
           ),
           const SizedBox(height: 16),
-          FieldBox(
-            label: tr('تاريخ الرصد'),
-            icon: Icons.event,
-            text: fmtDate(_date),
-            onTap: _pickDate,
-            trailing: const Icon(Icons.edit_calendar),
+          StaggerIn(
+            index: 1,
+            rise: 16,
+            child: Pressable(
+              child: FieldBox(
+                label: tr('تاريخ الرصد'),
+                icon: Icons.event,
+                text: fmtDate(_date),
+                onTap: _pickDate,
+                trailing: const Icon(Icons.edit_calendar),
+              ),
+            ),
           ),
           const SizedBox(height: 12),
-          PickerField(
-            label: tr('المكان *'),
-            icon: Icons.place,
-            kind: 'location',
-            value: _location,
-            onChanged: (v) => setState(() => _location = v),
+          StaggerIn(
+            index: 2,
+            rise: 16,
+            child: ShakeBox(
+              key: _locationShake,
+              child: Pressable(
+                child: PickerField(
+                  label: tr('المكان *'),
+                  icon: Icons.place,
+                  kind: 'location',
+                  value: _location,
+                  onChanged: (v) => setState(() => _location = v),
+                ),
+              ),
+            ),
           ),
           const SizedBox(height: 12),
-          PickerField(
-            label: tr('نوع المخالفة *'),
-            icon: Icons.category,
-            kind: 'type',
-            value: _type,
-            onChanged: (v) => setState(() => _type = v),
+          StaggerIn(
+            index: 3,
+            rise: 16,
+            child: ShakeBox(
+              key: _typeShake,
+              child: Pressable(
+                child: PickerField(
+                  label: tr('نوع المخالفة *'),
+                  icon: Icons.category,
+                  kind: 'type',
+                  value: _type,
+                  onChanged: (v) => setState(() => _type = v),
+                ),
+              ),
+            ),
           ),
           const SizedBox(height: 12),
-          TextField(
-            controller: _descCtrl,
-            maxLines: 3,
-            decoration: deco(
-              tr('الوصف'),
+          StaggerIn(
+            index: 4,
+            rise: 16,
+            child: MotionTextField(
+              controller: _descCtrl,
+              maxLines: 3,
+              label: tr('الوصف'),
               hint: tr('مثال: وجود فلاتر أكياس خارج مخزن المخلفات الخطرة'),
               icon: Icons.notes,
             ),
           ),
           const SizedBox(height: 12),
-          PickerField(
-            label: tr('الجهة المسؤولة'),
-            icon: Icons.engineering,
-            kind: 'resp',
-            value: _resp,
-            clearLabel: tr('بدون تحديد'),
-            onChanged: (v) => setState(() => _resp = v),
-          ),
-          const SizedBox(height: 14),
-          Text(tr('درجة الخطورة'),
-              style: TextStyle(fontWeight: FontWeight.bold)),
-          const SizedBox(height: 6),
-          Wrap(
-            spacing: 8,
-            children: [
-              for (final s in kSeverities)
-                ChoiceChip(
-                  label: Text(s.text),
-                  selected: _severity == s.en,
-                  selectedColor: severityColor(s.en).withAlpha(70),
-                  onSelected: (_) => setState(() => _severity = s.en),
-                ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Card(
-            child: ListTile(
-              leading: _locating
-                  ? const SizedBox(
-                      width: 24,
-                      height: 24,
-                      child: CircularProgressIndicator(strokeWidth: 2))
-                  : Icon(
-                      _position != null
-                          ? Icons.location_on
-                          : Icons.location_off,
-                      color: _position != null ? Colors.green : Colors.red,
-                    ),
-              title: Text(_locating
-                  ? tr('بنحدد موقعك...')
-                  : _position != null
-                      ? tr('تم تحديد الموقع (GPS)')
-                      : (_locationError ?? tr('الموقع غير محدد'))),
-              subtitle: _position != null
-                  ? Text(
-                      '${_position!.latitude.toStringAsFixed(5)}, ${_position!.longitude.toStringAsFixed(5)}')
-                  : null,
-              trailing: IconButton(
-                icon: const Icon(Icons.refresh),
-                onPressed: _locating ? null : _getLocation,
+          StaggerIn(
+            index: 5,
+            rise: 16,
+            child: Pressable(
+              child: PickerField(
+                label: tr('الجهة المسؤولة'),
+                icon: Icons.engineering,
+                kind: 'resp',
+                value: _resp,
+                clearLabel: tr('بدون تحديد'),
+                onChanged: (v) => setState(() => _resp = v),
               ),
             ),
           ),
-          Card(
-            child: ExpansionTile(
-              leading: const Icon(Icons.tune),
-              title: Text(tr('تفاصيل إضافية (اختياري)')),
-              childrenPadding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
+          const SizedBox(height: 14),
+          StaggerIn(
+            index: 6,
+            rise: 16,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: Text(tr('التأثير البيئي'),
-                      style: TextStyle(fontWeight: FontWeight.bold)),
-                ),
+                Text(tr('درجة الخطورة'),
+                    style: TextStyle(fontWeight: FontWeight.bold)),
                 const SizedBox(height: 6),
-                Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: Wrap(
-                    spacing: 8,
-                    children: [
-                      for (final i in kImpacts)
-                        FilterChip(
-                          label: Text(i.text),
-                          selected: _impacts.contains(i.en),
-                          onSelected: (v) => setState(() {
-                            if (v) {
-                              _impacts.add(i.en);
-                            } else {
-                              _impacts.remove(i.en);
-                            }
-                          }),
-                        ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: _reporterCtrl,
-                  decoration: deco(tr('اسم المبلّغ'), icon: Icons.person),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: _actionCtrl,
-                  maxLines: 2,
-                  decoration: deco(tr('الإجراء التصحيحي المقترح'),
-                      icon: Icons.build_circle_outlined),
-                ),
-                const SizedBox(height: 12),
-                FieldBox(
-                  label: tr('تاريخ الاستحقاق للمعالجة'),
-                  icon: Icons.alarm,
-                  text: _due == null ? null : fmtDate(_due!),
-                  onTap: _pickDue,
-                  trailing: _due == null
-                      ? const Icon(Icons.edit_calendar)
-                      : IconButton(
-                          icon: const Icon(Icons.clear),
-                          onPressed: () => setState(() => _due = null),
-                        ),
+                Wrap(
+                  spacing: 8,
+                  children: [
+                    for (final s in kSeverities)
+                      ChoiceChip(
+                        label: Text(s.text),
+                        selected: _severity == s.en,
+                        selectedColor: severityColor(s.en).withAlpha(70),
+                        onSelected: (_) => setState(() => _severity = s.en),
+                      ),
+                  ],
                 ),
               ],
             ),
           ),
+          const SizedBox(height: 12),
+          StaggerIn(
+            index: 7,
+            rise: 16,
+            child: Card(
+              child: ListTile(
+                leading: _locating
+                    ? const SizedBox(
+                        width: 24,
+                        height: 24,
+                        child: CircularProgressIndicator(strokeWidth: 2))
+                    : Icon(
+                        _position != null
+                            ? Icons.location_on
+                            : Icons.location_off,
+                        color: _position != null ? Colors.green : Colors.red,
+                      ),
+                title: Text(_locating
+                    ? tr('بنحدد موقعك...')
+                    : _position != null
+                        ? tr('تم تحديد الموقع (GPS)')
+                        : (_locationError ?? tr('الموقع غير محدد'))),
+                subtitle: _position != null
+                    ? Text(
+                        '${_position!.latitude.toStringAsFixed(5)}, ${_position!.longitude.toStringAsFixed(5)}')
+                    : null,
+                trailing: IconButton(
+                  icon: const Icon(Icons.refresh),
+                  onPressed: _locating ? null : _getLocation,
+                ),
+              ),
+            ),
+          ),
+          StaggerIn(
+            index: 8,
+            rise: 16,
+            child: Card(
+              child: ExpansionTile(
+                leading: const Icon(Icons.tune),
+                title: Text(tr('تفاصيل إضافية (اختياري)')),
+                childrenPadding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
+                children: [
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: Text(tr('التأثير البيئي'),
+                        style: TextStyle(fontWeight: FontWeight.bold)),
+                  ),
+                  const SizedBox(height: 6),
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: Wrap(
+                      spacing: 8,
+                      children: [
+                        for (final i in kImpacts)
+                          FilterChip(
+                            label: Text(i.text),
+                            selected: _impacts.contains(i.en),
+                            onSelected: (v) => setState(() {
+                              if (v) {
+                                _impacts.add(i.en);
+                              } else {
+                                _impacts.remove(i.en);
+                              }
+                            }),
+                          ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  MotionTextField(
+                    controller: _reporterCtrl,
+                    label: tr('اسم المبلّغ'),
+                    icon: Icons.person,
+                  ),
+                  const SizedBox(height: 12),
+                  MotionTextField(
+                    controller: _actionCtrl,
+                    maxLines: 2,
+                    label: tr('الإجراء التصحيحي المقترح'),
+                    icon: Icons.build_circle_outlined,
+                  ),
+                  const SizedBox(height: 12),
+                  Pressable(
+                    child: FieldBox(
+                      label: tr('تاريخ الاستحقاق للمعالجة'),
+                      icon: Icons.alarm,
+                      text: _due == null ? null : fmtDate(_due!),
+                      onTap: _pickDue,
+                      trailing: _due == null
+                          ? const Icon(Icons.edit_calendar)
+                          : IconButton(
+                              icon: const Icon(Icons.clear),
+                              onPressed: () => setState(() => _due = null),
+                            ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
           const SizedBox(height: 20),
-          FilledButton.icon(
-            onPressed: _saving ? null : _save,
-            icon: _saving
-                ? const SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(strokeWidth: 2))
-                : const Icon(Icons.check),
-            label: Text(tr('تسجيل البلاغ')),
-            style:
-                FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
+          StaggerIn(
+            index: 9,
+            rise: 16,
+            child: Pressable(
+              child: FilledButton.icon(
+                onPressed: _saving ? null : _save,
+                icon: _saving
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2))
+                    : const Icon(Icons.check),
+                label: Text(tr('تسجيل البلاغ')),
+                style: FilledButton.styleFrom(
+                    minimumSize: const Size.fromHeight(52)),
+              ),
+            ),
           ),
         ],
       ),
@@ -3261,7 +3372,7 @@ class _DetailScreenState extends State<DetailScreen> {
   }
 
   Future<void> _update() async {
-    final updated = await showModalBottomSheet<Report>(
+    final updated = await showMotionSheet<Report>(
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
@@ -3541,40 +3652,58 @@ class _UpdateSheetState extends State<UpdateSheet> {
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(tr('تحديث حالة البلاغ'),
-                  style: Theme.of(context).textTheme.titleMedium),
+              StaggerIn(
+                index: 0,
+                rise: 12,
+                child: Text(tr('تحديث حالة البلاغ'),
+                    style: Theme.of(context).textTheme.titleMedium),
+              ),
               const SizedBox(height: 10),
-              Wrap(
-                spacing: 8,
-                children: [
-                  for (final s in kStatuses)
-                    ChoiceChip(
-                      label: Text(s.text),
-                      selected: _status == s.en,
-                      selectedColor: statusColor(s.en).withAlpha(70),
-                      onSelected: (_) => setState(() => _status = s.en),
-                    ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: _action,
-                maxLines: 3,
-                decoration: deco(tr('الإجراء التصحيحي اللي اتعمل'),
-                    icon: Icons.build_circle_outlined),
-              ),
-              const SizedBox(height: 12),
-              FieldBox(
-                label: tr('تاريخ الاستحقاق'),
-                icon: Icons.alarm,
-                text: _due == null ? null : fmtDate(_due!),
-                onTap: _pickDue,
-                trailing: _due == null
-                    ? const Icon(Icons.edit_calendar)
-                    : IconButton(
-                        icon: const Icon(Icons.clear),
-                        onPressed: () => setState(() => _due = null),
+              StaggerIn(
+                index: 1,
+                rise: 12,
+                child: Wrap(
+                  spacing: 8,
+                  children: [
+                    for (final s in kStatuses)
+                      ChoiceChip(
+                        label: Text(s.text),
+                        selected: _status == s.en,
+                        selectedColor: statusColor(s.en).withAlpha(70),
+                        onSelected: (_) => setState(() => _status = s.en),
                       ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 12),
+              StaggerIn(
+                index: 2,
+                rise: 12,
+                child: MotionTextField(
+                  controller: _action,
+                  maxLines: 3,
+                  label: tr('الإجراء التصحيحي اللي اتعمل'),
+                  icon: Icons.build_circle_outlined,
+                ),
+              ),
+              const SizedBox(height: 12),
+              StaggerIn(
+                index: 3,
+                rise: 12,
+                child: Pressable(
+                  child: FieldBox(
+                    label: tr('تاريخ الاستحقاق'),
+                    icon: Icons.alarm,
+                    text: _due == null ? null : fmtDate(_due!),
+                    onTap: _pickDue,
+                    trailing: _due == null
+                        ? const Icon(Icons.edit_calendar)
+                        : IconButton(
+                            icon: const Icon(Icons.clear),
+                            onPressed: () => setState(() => _due = null),
+                          ),
+                  ),
+                ),
               ),
               if (_status == 'Closed') ...[
                 const SizedBox(height: 12),
@@ -3598,22 +3727,30 @@ class _UpdateSheetState extends State<UpdateSheet> {
                     ),
                   ),
                 const SizedBox(height: 8),
-                OutlinedButton.icon(
-                  onPressed: _pickAfterPhoto,
-                  icon: const Icon(Icons.add_a_photo),
-                  label: Text(
-                      (_newPhoto != null || existingAfter != null)
-                          ? tr('تغيير صورة بعد المعالجة')
-                          : tr('إضافة صورة بعد المعالجة')),
+                Pressable(
+                  child: OutlinedButton.icon(
+                    onPressed: _pickAfterPhoto,
+                    icon: const Icon(Icons.add_a_photo),
+                    label: Text(
+                        (_newPhoto != null || existingAfter != null)
+                            ? tr('تغيير صورة بعد المعالجة')
+                            : tr('إضافة صورة بعد المعالجة')),
+                  ),
                 ),
               ],
               const SizedBox(height: 16),
-              FilledButton.icon(
-                onPressed: _saving ? null : _save,
-                icon: const Icon(Icons.check),
-                label: Text(tr('حفظ')),
-                style: FilledButton.styleFrom(
-                    minimumSize: const Size.fromHeight(50)),
+              StaggerIn(
+                index: 4,
+                rise: 12,
+                child: Pressable(
+                  child: FilledButton.icon(
+                    onPressed: _saving ? null : _save,
+                    icon: const Icon(Icons.check),
+                    label: Text(tr('حفظ')),
+                    style: FilledButton.styleFrom(
+                        minimumSize: const Size.fromHeight(50)),
+                  ),
+                ),
               ),
             ],
           ),
@@ -3722,34 +3859,52 @@ class _ProfileAvatarEditorState extends State<ProfileAvatarEditor> {
   }
 
   void _menu() {
-    showModalBottomSheet(
+    showMotionSheet<void>(
       context: context,
       builder: (ctx) => SafeArea(
         child: Column(mainAxisSize: MainAxisSize.min, children: [
-          ListTile(
-            leading: const Icon(Icons.photo_library_outlined),
-            title: Text(tr('اختيار من المعرض')),
-            onTap: () {
-              Navigator.pop(ctx);
-              _pick(ImageSource.gallery);
-            },
+          StaggerIn(
+            index: 0,
+            rise: 10,
+            child: Pressable(
+              child: ListTile(
+                leading: const Icon(Icons.photo_library_outlined),
+                title: Text(tr('اختيار من المعرض')),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  _pick(ImageSource.gallery);
+                },
+              ),
+            ),
           ),
-          ListTile(
-            leading: const Icon(Icons.photo_camera_outlined),
-            title: Text(tr('التقاط صورة')),
-            onTap: () {
-              Navigator.pop(ctx);
-              _pick(ImageSource.camera);
-            },
+          StaggerIn(
+            index: 1,
+            rise: 10,
+            child: Pressable(
+              child: ListTile(
+                leading: const Icon(Icons.photo_camera_outlined),
+                title: Text(tr('التقاط صورة')),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  _pick(ImageSource.camera);
+                },
+              ),
+            ),
           ),
           if (AvatarStore.instance.bytes != null)
-            ListTile(
-              leading: const Icon(Icons.delete_outline),
-              title: Text(tr('حذف الصورة')),
-              onTap: () {
-                Navigator.pop(ctx);
-                AvatarStore.instance.set(null);
-              },
+            StaggerIn(
+              index: 2,
+              rise: 10,
+              child: Pressable(
+                child: ListTile(
+                  leading: const Icon(Icons.delete_outline),
+                  title: Text(tr('حذف الصورة')),
+                  onTap: () {
+                    Navigator.pop(ctx);
+                    AvatarStore.instance.set(null);
+                  },
+                ),
+              ),
             ),
         ]),
       ),
@@ -3779,7 +3934,7 @@ class _ProfileAvatarEditorState extends State<ProfileAvatarEditor> {
 
 // ===== منتقي لون مخصص =====
 void showCustomColorSheet(BuildContext context) {
-  showModalBottomSheet(
+  showMotionSheet<void>(
     context: context,
     isScrollControlled: true,
     builder: (_) => const _CustomColorSheet(),

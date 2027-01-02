@@ -195,3 +195,147 @@ AnimationStyle motionSheetStyle(BuildContext context) {
     reverseCurve: Motion.exit,
   );
 }
+
+/// شيت من تحت: نفس حركة التطبيق، وبيحترم تقليل الحركة من إعدادات النظام.
+Future<T?> showMotionSheet<T>({
+  required BuildContext context,
+  required WidgetBuilder builder,
+  bool isScrollControlled = false,
+  bool showDragHandle = false,
+  bool useSafeArea = false,
+}) {
+  return showModalBottomSheet<T>(
+    context: context,
+    isScrollControlled: isScrollControlled,
+    showDragHandle: showDragHandle,
+    useSafeArea: useSafeArea,
+    sheetAnimationStyle: motionSheetStyle(context),
+    builder: builder,
+  );
+}
+
+/// حقل نصّي بحركة: الإطار بيتلوّن ويبقى أتخن وهو مركّز عليه،
+/// وبيرجع لشكله الافتراضي بالظبط أول ما تسيبه.
+class MotionTextField extends StatefulWidget {
+  final TextEditingController controller;
+  final String label;
+  final String? hint;
+  final IconData? icon;
+  final int maxLines;
+  const MotionTextField({
+    super.key,
+    required this.controller,
+    required this.label,
+    this.hint,
+    this.icon,
+    this.maxLines = 1,
+  });
+
+  @override
+  State<MotionTextField> createState() => _MotionTextFieldState();
+}
+
+class _MotionTextFieldState extends State<MotionTextField>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(
+      vsync: this, duration: const Duration(milliseconds: 220));
+  final FocusNode _fn = FocusNode();
+
+  @override
+  void initState() {
+    super.initState();
+    _fn.addListener(_onFocus);
+  }
+
+  void _onFocus() {
+    if (!mounted) return;
+    if (Motion.calm(context)) {
+      _c.value = _fn.hasFocus ? 1 : 0;
+      return;
+    }
+    if (_fn.hasFocus) {
+      _c.forward();
+    } else {
+      _c.reverse();
+    }
+  }
+
+  @override
+  void dispose() {
+    _fn.removeListener(_onFocus);
+    _fn.dispose();
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return AnimatedBuilder(
+      animation: _c,
+      builder: (context, _) {
+        final t = Motion.standard.transform(_c.value);
+        final border = OutlineInputBorder(
+          borderSide: BorderSide(
+            color: Color.lerp(cs.outline, cs.primary, t)!,
+            width: 1 + t,
+          ),
+        );
+        return TextField(
+          controller: widget.controller,
+          focusNode: _fn,
+          maxLines: widget.maxLines,
+          decoration: InputDecoration(
+            labelText: widget.label,
+            hintText: widget.hint,
+            prefixIcon: widget.icon == null ? null : Icon(widget.icon),
+            border: border,
+            enabledBorder: border,
+            focusedBorder: border,
+            filled: true,
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// اهتزاز قصير لما حقل مطلوب يكون ناقص — بيتفعّل من برّه بمفتاح.
+class ShakeBox extends StatefulWidget {
+  final Widget child;
+  const ShakeBox({super.key, required this.child});
+
+  @override
+  ShakeBoxState createState() => ShakeBoxState();
+}
+
+class ShakeBoxState extends State<ShakeBox>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(
+      vsync: this, duration: const Duration(milliseconds: 460));
+
+  void shake() {
+    if (!mounted) return;
+    if (Motion.calm(context)) return;
+    _c.forward(from: 0);
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _c,
+      builder: (context, child) {
+        final t = _c.value;
+        final dx = (t == 0 || t == 1) ? 0.0 : sin(t * pi * 5) * (1 - t) * 9;
+        return Transform.translate(offset: Offset(dx, 0), child: child);
+      },
+      child: widget.child,
+    );
+  }
+}
